@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
-import { Kanban, User } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Kanban, User, ChevronRight } from "lucide-react";
 import type { Tables, Enums } from "@/integrations/supabase/types";
 import { Constants } from "@/integrations/supabase/types";
 
@@ -35,11 +37,39 @@ const stageColors: Record<Enums<"lead_status">, string> = {
   ARCH: "bg-muted",
 };
 
+const nextStageMap: Partial<Record<Enums<"lead_status">, Enums<"lead_status">>> = {
+  DISC: "QUAL",
+  QUAL: "OUTD",
+  OUTD: "RPLD",
+  RPLD: "DEMO",
+  DEMO: "CONV",
+};
+
+const prevStageMap: Partial<Record<Enums<"lead_status">, Enums<"lead_status">>> = {
+  QUAL: "DISC",
+  OUTD: "QUAL",
+  RPLD: "OUTD",
+  DEMO: "RPLD",
+  CONV: "DEMO",
+};
+
 export default function Pipeline() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [selectedCampaign, setSelectedCampaign] = useState<string>("all");
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
+
+  const fetchLeads = async () => {
+    setLoading(true);
+    const query = supabase.from("leads").select("*").order("created_at", { ascending: false });
+    if (selectedCampaign !== "all") {
+      query.eq("campaign_id", selectedCampaign);
+    }
+    const { data } = await query;
+    if (data) setLeads(data);
+    setLoading(false);
+  };
 
   useEffect(() => {
     supabase.from("campaigns").select("*, brands(name)").then(({ data }) => {
@@ -48,41 +78,28 @@ export default function Pipeline() {
   }, []);
 
   useEffect(() => {
-    setLoading(true);
-    const query = supabase.from("leads").select("*").order("created_at", { ascending: false });
-    if (selectedCampaign !== "all") {
-      query.eq("campaign_id", selectedCampaign);
-    }
-    query.then(({ data }) => {
-      if (data) setLeads(data);
-      setLoading(false);
-    });
+    fetchLeads();
   }, [selectedCampaign]);
 
-  // Set up realtime subscription
   useEffect(() => {
     const channel = supabase
       .channel("leads-realtime")
       .on("postgres_changes", { event: "*", schema: "public", table: "leads" }, () => {
-        // Refetch on any change
-        const query = supabase.from("leads").select("*").order("created_at", { ascending: false });
-        if (selectedCampaign !== "all") {
-          query.eq("campaign_id", selectedCampaign);
-        }
-        query.then(({ data }) => {
-          if (data) setLeads(data);
-        });
+        fetchLeads();
       })
       .subscribe();
-
     return () => { supabase.removeChannel(channel); };
   }, [selectedCampaign]);
 
-  const stages = Constants.public.Enums.lead_status;
-
   const handleStatusChange = async (leadId: string, newStatus: Enums<"lead_status">) => {
-    await supabase.from("leads").update({ status: newStatus }).eq("id", leadId);
+    const updates: Record<string, any> = { status: newStatus };
+    if (newStatus === "CONV") updates.converted_date = new Date().toISOString();
+
+    await supabase.from("leads").update(updates).eq("id", leadId);
+    setSelectedLead((prev) => prev && prev.id === leadId ? { ...prev, status: newStatus } : prev);
   };
+
+  const stages = Constants.public.Enums.lead_status;
 
   return (
     <div className="space-y-6">
@@ -132,7 +149,11 @@ export default function Pipeline() {
                     </div>
                     <div className="space-y-2 max-h-[60vh] overflow-y-auto">
                       {stageLeads.map((lead) => (
-                        <Card key={lead.id} className="border-border/50 shadow-sm">
+                        <Card
+                          key={lead.id}
+                          className="border-border/50 shadow-sm cursor-pointer hover:shadow-md transition-shadow"
+                          onClick={() => setSelectedLead(lead)}
+                        >
                           <CardContent className="p-3">
                             <div className="flex items-start gap-2">
                               <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-primary shrink-0">
@@ -145,7 +166,7 @@ export default function Pipeline() {
                                 {lead.handle && lead.full_name && (
                                   <p className="text-xs text-muted-foreground truncate">@{lead.handle}</p>
                                 )}
-                                {lead.score > 0 && (
+                                {(lead.score ?? 0) > 0 && (
                                   <p className="text-xs text-muted-foreground mt-1">
                                     Score: {lead.score}/10
                                   </p>
@@ -167,6 +188,96 @@ export default function Pipeline() {
           <ScrollBar orientation="horizontal" />
         </ScrollArea>
       )}
+
+      {/* Lead Detail Dialog */}
+      <Dialog open={!!selectedLead} onOpenChange={() => setSelectedLead(null)}>
+        <DialogContent className="max-w-md">
+          {selectedLead && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <User className="h-5 w-5 text-primary" />
+                  {selectedLead.full_name || selectedLead.handle || "Unknown Lead"}
+                </DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <p className="text-muted-foreground text-xs">Handle</p>
+                    <p className="font-medium">@{selectedLead.handle || "—"}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground text-xs">Platform</p>
+                    <p className="font-medium capitalize">{selectedLead.platform}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground text-xs">Score</p>
+                    <p className="font-medium">{selectedLead.score ?? 0}/10</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground text-xs">Status</p>
+                    <Badge variant="secondary" className="text-xs">{stageLabels[selectedLead.status]}</Badge>
+                  </div>
+                  {selectedLead.company_name && (
+                    <div className="col-span-2">
+                      <p className="text-muted-foreground text-xs">Company</p>
+                      <p className="font-medium">{selectedLead.company_name}</p>
+                    </div>
+                  )}
+                  {selectedLead.notes && (
+                    <div className="col-span-2">
+                      <p className="text-muted-foreground text-xs">Notes</p>
+                      <p className="text-sm">{selectedLead.notes}</p>
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-muted-foreground text-xs">Discovered</p>
+                    <p className="text-sm">{new Date(selectedLead.discovery_date).toLocaleDateString()}</p>
+                  </div>
+                  {selectedLead.messages_sent_count ? (
+                    <div>
+                      <p className="text-muted-foreground text-xs">Messages Sent</p>
+                      <p className="text-sm">{selectedLead.messages_sent_count}</p>
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* Stage transition buttons */}
+                <div className="flex items-center gap-2 pt-2 border-t border-border">
+                  {prevStageMap[selectedLead.status] && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleStatusChange(selectedLead.id, prevStageMap[selectedLead.status]!)}
+                    >
+                      ← {stageLabels[prevStageMap[selectedLead.status]!]}
+                    </Button>
+                  )}
+                  <div className="flex-1" />
+                  {nextStageMap[selectedLead.status] && (
+                    <Button
+                      size="sm"
+                      onClick={() => handleStatusChange(selectedLead.id, nextStageMap[selectedLead.status]!)}
+                    >
+                      {stageLabels[nextStageMap[selectedLead.status]!]} <ChevronRight className="h-4 w-4 ml-1" />
+                    </Button>
+                  )}
+                  {selectedLead.status !== "ARCH" && selectedLead.status !== "CONV" && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => handleStatusChange(selectedLead.id, "ARCH")}
+                    >
+                      Archive
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
