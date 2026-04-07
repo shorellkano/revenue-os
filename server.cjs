@@ -3,7 +3,11 @@ const path = require("path");
 const fs = require("fs");
 
 const PORT = process.env.PORT || 5000;
-const DIST = path.join(__dirname, "dist");
+// When deployed, this file lives inside dist/ so __dirname IS the dist folder.
+// In local testing from the project root, fall back to ./dist.
+const DIST = fs.existsSync(path.join(__dirname, "index.html"))
+  ? __dirname
+  : path.join(__dirname, "dist");
 
 const app = express();
 app.use(express.json());
