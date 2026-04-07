@@ -37,7 +37,8 @@ app.post("/api/send-email", async (req, res) => {
 
 app.use(express.static(DIST));
 
-app.get("*", (req, res) => {
+// Express 5 compatible catch-all using regex instead of '*'
+app.get(/(.*)/, (req, res) => {
   const index = path.join(DIST, "index.html");
   if (fs.existsSync(index)) {
     res.sendFile(index);
