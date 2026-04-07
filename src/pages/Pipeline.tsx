@@ -92,8 +92,9 @@ export default function Pipeline() {
   }, [selectedCampaign]);
 
   const handleStatusChange = async (leadId: string, newStatus: Enums<"lead_status">) => {
-    const updates: Record<string, any> = { status: newStatus };
-    if (newStatus === "CONV") updates.converted_date = new Date().toISOString();
+    const updates = newStatus === "CONV"
+      ? { status: newStatus, converted_date: new Date().toISOString() }
+      : { status: newStatus };
 
     await supabase.from("leads").update(updates).eq("id", leadId);
     setSelectedLead((prev) => prev && prev.id === leadId ? { ...prev, status: newStatus } : prev);
