@@ -31,6 +31,7 @@ Multi-brand growth operating system for managing lead pipelines across Storvo, Z
 | `/outreach` | Outreach | Send queue — email via Resend, manual for other platforms |
 | `/followups` | FollowUps | Day 3 and Day 7 follow-up queue with auto-scheduling |
 | `/pipeline` | Pipeline | Kanban board of all 9 lead stages + CSV export |
+| `/analytics` | Analytics | KPIs, pipeline funnel, 7-day send chart, brand/campaign tables, weekly reports |
 
 ## Lead Scoring & Routing
 
@@ -44,7 +45,7 @@ Multi-brand growth operating system for managing lead pipelines across Storvo, Z
 - ✅ Phase 1 — Pipeline, qualification scoring, human review queue, real-time updates, dashboard KPIs
 - ✅ Phase 2 — Template builder (tokens, A/B variants, approval workflow), outreach queue (email via Resend, manual for Instagram/TikTok/LinkedIn/WhatsApp)
 - ✅ Phase 3 — Follow-up scheduler: auto-schedules Day 3 on outreach, Day 7 on Day 3 completion; Follow-ups page shows due/overdue queue with send/mark-sent per platform
-- ⬜ Phase 4 — Analytics, weekly digest reports
+- ✅ Phase 4 — Analytics page with KPI cards, pipeline funnel bar chart, 7-day messages chart, brand/campaign breakdown tables, weekly report generator with historical snapshots
 
 ## Database (Supabase)
 

@@ -16,6 +16,7 @@ import {
   FileText,
   Send,
   CalendarClock,
+  BarChart3,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +30,7 @@ const navItems = [
   { to: "/outreach", icon: Send, label: "Outreach" },
   { to: "/followups", icon: CalendarClock, label: "Follow-ups" },
   { to: "/pipeline", icon: Kanban, label: "Pipeline" },
+  { to: "/analytics", icon: BarChart3, label: "Analytics" },
 ];
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
