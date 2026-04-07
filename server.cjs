@@ -1,53 +1,51 @@
-const http = require("http");
-const fs = require("fs");
+const express = require("express");
 const path = require("path");
+const fs = require("fs");
 
 const PORT = process.env.PORT || 5000;
 const DIST = path.join(__dirname, "dist");
 
-const MIME = {
-  ".html": "text/html",
-  ".js": "application/javascript",
-  ".css": "text/css",
-  ".json": "application/json",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".svg": "image/svg+xml",
-  ".ico": "image/x-icon",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-  ".ttf": "font/ttf",
-  ".webp": "image/webp",
-};
+const app = express();
+app.use(express.json());
 
-http
-  .createServer((req, res) => {
-    let urlPath = req.url.split("?")[0];
-    let filePath = path.join(DIST, urlPath);
-
-    const tryFile = (fp) => {
-      if (fs.existsSync(fp) && fs.statSync(fp).isFile()) {
-        const ext = path.extname(fp).toLowerCase();
-        res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
-        fs.createReadStream(fp).pipe(res);
-        return true;
-      }
-      return false;
-    };
-
-    if (!tryFile(filePath)) {
-      const index = path.join(DIST, "index.html");
-      if (fs.existsSync(index)) {
-        res.writeHead(200, { "Content-Type": "text/html" });
-        fs.createReadStream(index).pipe(res);
-      } else {
-        res.writeHead(404);
-        res.end("Not found");
-      }
+app.post("/api/send-email", async (req, res) => {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    return res.status(400).json({
+      error: "RESEND_API_KEY not set. Add it to your environment variables.",
+    });
+  }
+  try {
+    const { Resend } = await import("resend");
+    const resend = new Resend(apiKey);
+    const fromEmail = process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev";
+    const { to, subject, body } = req.body;
+    const { data, error } = await resend.emails.send({
+      from: `Revenue OS <${fromEmail}>`,
+      to: [to],
+      subject: subject || "(No subject)",
+      text: body,
+    });
+    if (error) {
+      return res.status(400).json({ error: error.message || "Send failed" });
     }
-  })
-  .listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running on port ${PORT}`);
-  });
+    res.json({ id: data?.id, success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.use(express.static(DIST));
+
+app.get("*", (req, res) => {
+  const index = path.join(DIST, "index.html");
+  if (fs.existsSync(index)) {
+    res.sendFile(index);
+  } else {
+    res.status(404).send("Not found");
+  }
+});
+
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`Revenue OS server running on port ${PORT}`);
+});

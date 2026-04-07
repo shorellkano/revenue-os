@@ -1,0 +1,56 @@
+# Revenue OS
+
+Multi-brand growth operating system for managing lead pipelines across Storvo, ZebraLink, Savvi, and BrandVerse.
+
+## Architecture
+
+- **Frontend**: Vite + React (TypeScript), Tailwind CSS, shadcn/ui
+- **Backend**: Supabase (PostgreSQL + auth + real-time), Resend for email
+- **Production server**: `server.cjs` — Express server that serves static dist files + `/api/send-email` endpoint
+- **Dev server**: Vite on port 5000 with an API plugin that handles `/api/*` routes inline
+
+## Environment Variables
+
+| Variable | Required | Description |
+|---|---|---|
+| `VITE_SUPABASE_URL` | Yes | Supabase project URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Yes | Supabase anon key |
+| `RESEND_API_KEY` | For email | Resend API key for automated email sending |
+| `RESEND_FROM_EMAIL` | Optional | From address (defaults to `onboarding@resend.dev`) |
+
+## Key Pages
+
+| Route | Page | Description |
+|---|---|---|
+| `/` | Dashboard | KPIs, goal progress, pipeline funnel, daily limit |
+| `/brands` | Brands | Manage brand profiles |
+| `/campaigns` | Campaigns | Create & manage campaigns per brand |
+| `/leads/import` | LeadImport | CSV import with duplicate detection + auto-scoring |
+| `/review` | ReviewQueue | Human review of HREV leads (approve/discard) |
+| `/templates` | Templates | Template builder with tokens, A/B variants, approval |
+| `/outreach` | Outreach | Send queue — email via Resend, manual for other platforms |
+| `/pipeline` | Pipeline | Kanban board of all 9 lead stages + CSV export |
+
+## Lead Scoring & Routing
+
+- Score ≥ 5 → `QUAL` (auto-qualified for outreach)
+- Score 3–4 → `HREV` (human review queue)
+- Score < 3 → `DISC` (discarded)
+
+## Phase Status
+
+- ✅ Phase 0 — Auth, brands, campaigns, CSV import, duplicate detection
+- ✅ Phase 1 — Pipeline, qualification scoring, human review queue, real-time updates, dashboard KPIs
+- ✅ Phase 2 — Template builder (tokens, A/B variants, approval workflow), outreach queue (email via Resend, manual for Instagram/TikTok/LinkedIn/WhatsApp)
+- ⬜ Phase 3 — Follow-up scheduler (Day 3 / Day 7 automation)
+- ⬜ Phase 4 — Analytics, weekly digest reports
+
+## Database (Supabase)
+
+All 9 tables live in the Supabase cloud project (not Replit PostgreSQL):
+`brands`, `campaigns`, `leads`, `messages_log`, `templates`, `outreach_accounts`, `follow_up_schedules`, `weekly_reports`, `ab_test_results`
+
+## Deployment
+
+- Build: `npm run build` (Vite compiles frontend + vite plugin copies `server.cjs` → `dist/index.cjs`)
+- Run: `node ./dist/index.cjs` (Express serves static files + API routes on PORT env var, default 5000)

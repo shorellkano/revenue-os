@@ -13,6 +13,8 @@ import {
   Menu,
   X,
   TrendingUp,
+  FileText,
+  Send,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -21,8 +23,10 @@ const navItems = [
   { to: "/brands", icon: Building2, label: "Brands" },
   { to: "/campaigns", icon: Megaphone, label: "Campaigns" },
   { to: "/leads/import", icon: Upload, label: "Import Leads" },
-  { to: "/pipeline", icon: Kanban, label: "Pipeline" },
   { to: "/review", icon: ClipboardCheck, label: "Review Queue" },
+  { to: "/templates", icon: FileText, label: "Templates" },
+  { to: "/outreach", icon: Send, label: "Outreach" },
+  { to: "/pipeline", icon: Kanban, label: "Pipeline" },
 ];
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
