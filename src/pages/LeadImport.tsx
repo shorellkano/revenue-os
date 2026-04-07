@@ -15,6 +15,60 @@ const REQUIRED_FIELDS = ["handle"] as const;
 const OPTIONAL_FIELDS = ["full_name", "company_name", "notes"] as const;
 const ALL_FIELDS = [...REQUIRED_FIELDS, ...OPTIONAL_FIELDS];
 
+/**
+ * Qualification scoring based on PRD Section 3.3 ICP signals.
+ * Score 0-10 based on available profile data.
+ */
+function scoreLead(lead: {
+  handle: string;
+  full_name: string | null;
+  company_name: string | null;
+  notes: string | null;
+  platform: Enums<"platform_type">;
+}): number {
+  let score = 0;
+
+  // Has a handle → baseline signal
+  if (lead.handle) score += 1;
+
+  // Has full name → richer profile
+  if (lead.full_name && lead.full_name.trim().length > 0) score += 1;
+
+  // Has company name → B2B signal (especially for LinkedIn/email)
+  if (lead.company_name && lead.company_name.trim().length > 0) score += 2;
+
+  // Notes contain ICP signals from PRD
+  if (lead.notes) {
+    const n = lead.notes.toLowerCase();
+    const signals = [
+      "link in bio", "dm to order", "shop", "seller", "business",
+      "founder", "ceo", "manager", "director", "hr", "operations",
+      "buy", "store", "brand", "entrepreneur", "creator", "influencer",
+    ];
+    const matchCount = signals.filter((s) => n.includes(s)).length;
+    score += Math.min(matchCount, 4); // Cap at 4 from signal matches
+  }
+
+  // Platform-specific bonus
+  if (["linkedin", "email"].includes(lead.platform) && lead.company_name) {
+    score += 1; // B2B platforms with company = higher intent
+  }
+  if (["instagram", "tiktok"].includes(lead.platform) && lead.notes?.toLowerCase().includes("seller")) {
+    score += 1;
+  }
+
+  return Math.min(score, 10);
+}
+
+/**
+ * Determine initial status based on score (PRD: 5+ = QUAL, 3-4 = HREV, <3 = DISC)
+ */
+function statusFromScore(score: number): Enums<"lead_status"> {
+  if (score >= 5) return "QUAL";
+  if (score >= 3) return "HREV";
+  return "DISC";
+}
+
 export default function LeadImport() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [selectedCampaign, setSelectedCampaign] = useState<string>("");
@@ -48,7 +102,6 @@ export default function LeadImport() {
       setCsvHeaders(headers);
       setCsvRows(rows);
 
-      // Auto-map by matching header names
       const autoMap: Record<string, string> = {};
       ALL_FIELDS.forEach((field) => {
         const match = headers.findIndex((h) => h.toLowerCase().replace(/[_\s]/g, "") === field.toLowerCase().replace(/_/g, ""));
@@ -77,15 +130,27 @@ export default function LeadImport() {
         return idx >= 0 ? row[idx] || null : null;
       };
 
-      return {
-        campaign_id: campaign.id,
-        brand_id: campaign.brand_id,
-        platform: campaign.platform,
+      const leadData = {
         handle: getVal("handle") ?? "",
         full_name: getVal("full_name"),
         company_name: getVal("company_name"),
         notes: getVal("notes"),
-        status: "DISC" as Enums<"lead_status">,
+        platform: campaign.platform,
+      };
+
+      const score = scoreLead(leadData);
+      const status = statusFromScore(score);
+
+      return {
+        campaign_id: campaign.id,
+        brand_id: campaign.brand_id,
+        platform: campaign.platform,
+        handle: leadData.handle,
+        full_name: leadData.full_name,
+        company_name: leadData.company_name,
+        notes: leadData.notes,
+        score,
+        status,
       };
     }).filter((l) => l.handle);
 
@@ -95,21 +160,28 @@ export default function LeadImport() {
       return;
     }
 
-    // Batch insert in chunks of 500
     const chunkSize = 500;
     let totalInserted = 0;
+    let qualCount = 0;
+    let hrevCount = 0;
+
     for (let i = 0; i < leads.length; i += chunkSize) {
       const chunk = leads.slice(i, i + chunkSize);
-      const { error, data } = await supabase.from("leads").insert(chunk).select("id");
+      const { error, data } = await supabase.from("leads").insert(chunk).select("id, status");
       if (error) {
         toast({ title: "Import error", description: error.message, variant: "destructive" });
         setImporting(false);
         return;
       }
       totalInserted += data?.length ?? 0;
+      qualCount += data?.filter((d) => d.status === "QUAL").length ?? 0;
+      hrevCount += data?.filter((d) => d.status === "HREV").length ?? 0;
     }
 
-    toast({ title: `${totalInserted} leads imported`, description: `All leads set to Discovered (DISC) status.` });
+    toast({
+      title: `${totalInserted} leads imported`,
+      description: `${qualCount} auto-qualified, ${hrevCount} need human review, rest in Discovered.`,
+    });
     setImporting(false);
     setImported(true);
   };
@@ -118,11 +190,10 @@ export default function LeadImport() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Import Leads</h1>
-        <p className="text-muted-foreground mt-1">Upload a CSV file and map columns to lead fields.</p>
+        <p className="text-muted-foreground mt-1">Upload a CSV file. Leads are auto-scored and routed to the right pipeline stage.</p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Step 1: Campaign + File */}
         <Card className="border-border/50">
           <CardHeader>
             <CardTitle className="text-lg">1. Select Campaign & Upload CSV</CardTitle>
@@ -154,7 +225,6 @@ export default function LeadImport() {
           </CardContent>
         </Card>
 
-        {/* Step 2: Column mapping */}
         <Card className="border-border/50">
           <CardHeader>
             <CardTitle className="text-lg">2. Map Columns</CardTitle>
@@ -183,20 +253,22 @@ export default function LeadImport() {
                     </Select>
                   </div>
                 ))}
+                <p className="text-xs text-muted-foreground mt-2">
+                  💡 Scoring: Leads scored 5+ → auto-qualified. 3–4 → human review. Under 3 → discovered.
+                </p>
               </>
             )}
           </CardContent>
         </Card>
       </div>
 
-      {/* Preview */}
       {csvHeaders.length > 0 && (
         <Card className="border-border/50">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="text-lg">Preview (first 5 rows)</CardTitle>
             {imported ? (
-              <div className="flex items-center gap-2 text-sm font-medium text-accent">
-                <CheckCircle2 className="h-4 w-4" /> Imported
+              <div className="flex items-center gap-2 text-sm font-medium text-primary">
+                <CheckCircle2 className="h-4 w-4" /> Imported & Scored
               </div>
             ) : (
               <Button onClick={handleImport} disabled={importing || !selectedCampaign || !mapping.handle}>
