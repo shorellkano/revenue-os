@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
-import { Zap } from "lucide-react";
+import { TrendingUp } from "lucide-react";
 
 export default function Auth() {
   const { signIn, signUp } = useAuth();
@@ -49,9 +49,9 @@ export default function Auth() {
       <Card className="w-full max-w-md border-border/50 shadow-xl">
         <CardHeader className="text-center space-y-3">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-            <Zap className="h-7 w-7" />
+            <TrendingUp className="h-7 w-7" />
           </div>
-          <CardTitle className="text-3xl font-bold tracking-tight">Growth OS</CardTitle>
+          <CardTitle className="text-3xl font-bold tracking-tight">RevenueOS</CardTitle>
           <CardDescription className="text-muted-foreground">
             Multi-brand growth operating system
           </CardDescription>
