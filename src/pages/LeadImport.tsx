@@ -1,0 +1,233 @@
+import { useEffect, useState, useCallback } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { toast } from "@/hooks/use-toast";
+import { Upload, FileSpreadsheet, CheckCircle2 } from "lucide-react";
+import type { Tables, Enums } from "@/integrations/supabase/types";
+
+type Campaign = Tables<"campaigns"> & { brands?: { name: string; id: string } | null };
+
+const REQUIRED_FIELDS = ["handle"] as const;
+const OPTIONAL_FIELDS = ["full_name", "company_name", "notes"] as const;
+const ALL_FIELDS = [...REQUIRED_FIELDS, ...OPTIONAL_FIELDS];
+
+export default function LeadImport() {
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [selectedCampaign, setSelectedCampaign] = useState<string>("");
+  const [csvHeaders, setCsvHeaders] = useState<string[]>([]);
+  const [csvRows, setCsvRows] = useState<string[][]>([]);
+  const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [importing, setImporting] = useState(false);
+  const [imported, setImported] = useState(false);
+
+  useEffect(() => {
+    supabase.from("campaigns").select("*, brands(name, id)").then(({ data }) => {
+      if (data) setCampaigns(data);
+    });
+  }, []);
+
+  const handleFile = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImported(false);
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const text = ev.target?.result as string;
+      const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+      if (lines.length < 2) {
+        toast({ title: "Invalid CSV", description: "File must have a header row and at least one data row.", variant: "destructive" });
+        return;
+      }
+      const headers = lines[0].split(",").map((h) => h.trim().replace(/^"|"$/g, ""));
+      const rows = lines.slice(1).map((l) => l.split(",").map((c) => c.trim().replace(/^"|"$/g, "")));
+      setCsvHeaders(headers);
+      setCsvRows(rows);
+
+      // Auto-map by matching header names
+      const autoMap: Record<string, string> = {};
+      ALL_FIELDS.forEach((field) => {
+        const match = headers.findIndex((h) => h.toLowerCase().replace(/[_\s]/g, "") === field.toLowerCase().replace(/_/g, ""));
+        if (match >= 0) autoMap[field] = headers[match];
+      });
+      setMapping(autoMap);
+    };
+    reader.readAsText(file);
+  }, []);
+
+  const handleImport = async () => {
+    if (!selectedCampaign || !mapping.handle) {
+      toast({ title: "Missing info", description: "Select a campaign and map the handle column.", variant: "destructive" });
+      return;
+    }
+
+    setImporting(true);
+    const campaign = campaigns.find((c) => c.id === selectedCampaign);
+    if (!campaign) return;
+
+    const leads = csvRows.map((row) => {
+      const getVal = (field: string) => {
+        const csvCol = mapping[field];
+        if (!csvCol) return null;
+        const idx = csvHeaders.indexOf(csvCol);
+        return idx >= 0 ? row[idx] || null : null;
+      };
+
+      return {
+        campaign_id: campaign.id,
+        brand_id: campaign.brand_id,
+        platform: campaign.platform,
+        handle: getVal("handle") ?? "",
+        full_name: getVal("full_name"),
+        company_name: getVal("company_name"),
+        notes: getVal("notes"),
+        status: "DISC" as Enums<"lead_status">,
+      };
+    }).filter((l) => l.handle);
+
+    if (leads.length === 0) {
+      toast({ title: "No valid leads", description: "All rows had empty handles.", variant: "destructive" });
+      setImporting(false);
+      return;
+    }
+
+    // Batch insert in chunks of 500
+    const chunkSize = 500;
+    let totalInserted = 0;
+    for (let i = 0; i < leads.length; i += chunkSize) {
+      const chunk = leads.slice(i, i + chunkSize);
+      const { error, data } = await supabase.from("leads").insert(chunk).select("id");
+      if (error) {
+        toast({ title: "Import error", description: error.message, variant: "destructive" });
+        setImporting(false);
+        return;
+      }
+      totalInserted += data?.length ?? 0;
+    }
+
+    toast({ title: `${totalInserted} leads imported`, description: `All leads set to Discovered (DISC) status.` });
+    setImporting(false);
+    setImported(true);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight">Import Leads</h1>
+        <p className="text-muted-foreground mt-1">Upload a CSV file and map columns to lead fields.</p>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Step 1: Campaign + File */}
+        <Card className="border-border/50">
+          <CardHeader>
+            <CardTitle className="text-lg">1. Select Campaign & Upload CSV</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label>Campaign</Label>
+              <Select value={selectedCampaign} onValueChange={setSelectedCampaign}>
+                <SelectTrigger><SelectValue placeholder="Select campaign" /></SelectTrigger>
+                <SelectContent>
+                  {campaigns.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name} ({c.brands?.name})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>CSV File</Label>
+              <div className="flex items-center gap-4">
+                <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border py-8 text-sm text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors">
+                  <Upload className="h-5 w-5" />
+                  <span>{csvHeaders.length ? `${csvRows.length} rows loaded` : "Click to upload CSV"}</span>
+                  <input type="file" accept=".csv" className="hidden" onChange={handleFile} />
+                </label>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Step 2: Column mapping */}
+        <Card className="border-border/50">
+          <CardHeader>
+            <CardTitle className="text-lg">2. Map Columns</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {csvHeaders.length === 0 ? (
+              <div className="flex flex-col items-center py-8 text-center text-muted-foreground">
+                <FileSpreadsheet className="h-10 w-10 mb-2 opacity-40" />
+                <p className="text-sm">Upload a CSV to see columns.</p>
+              </div>
+            ) : (
+              <>
+                {ALL_FIELDS.map((field) => (
+                  <div key={field} className="flex items-center gap-4">
+                    <Label className="w-32 text-sm">
+                      {field.replace(/_/g, " ")}
+                      {REQUIRED_FIELDS.includes(field as any) && <span className="text-destructive ml-1">*</span>}
+                    </Label>
+                    <Select value={mapping[field] || ""} onValueChange={(v) => setMapping((m) => ({ ...m, [field]: v }))}>
+                      <SelectTrigger className="flex-1"><SelectValue placeholder="— skip —" /></SelectTrigger>
+                      <SelectContent>
+                        {csvHeaders.map((h) => (
+                          <SelectItem key={h} value={h}>{h}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ))}
+              </>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Preview */}
+      {csvHeaders.length > 0 && (
+        <Card className="border-border/50">
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="text-lg">Preview (first 5 rows)</CardTitle>
+            {imported ? (
+              <div className="flex items-center gap-2 text-sm font-medium text-accent">
+                <CheckCircle2 className="h-4 w-4" /> Imported
+              </div>
+            ) : (
+              <Button onClick={handleImport} disabled={importing || !selectedCampaign || !mapping.handle}>
+                {importing ? "Importing..." : `Import ${csvRows.length} Leads`}
+              </Button>
+            )}
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    {csvHeaders.map((h) => (
+                      <TableHead key={h}>{h}</TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {csvRows.slice(0, 5).map((row, i) => (
+                    <TableRow key={i}>
+                      {row.map((cell, j) => (
+                        <TableCell key={j}>{cell}</TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
