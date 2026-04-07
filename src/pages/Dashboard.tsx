@@ -1,35 +1,124 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Building2, Megaphone, Users, TrendingUp } from "lucide-react";
+import { Building2, Megaphone, Users, TrendingUp, ClipboardCheck, MessageSquare, AlertTriangle } from "lucide-react";
+import type { Tables, Enums } from "@/integrations/supabase/types";
+
+type Brand = Tables<"brands">;
+
+interface DashboardStats {
+  totalLeads: number;
+  converted: number;
+  pendingReview: number;
+  messagesToday: number;
+  totalDailyLimit: number;
+  brandsData: Array<{ brand: Brand; converted: number }>;
+  stageBreakdown: Partial<Record<Enums<"lead_status">, number>>;
+}
+
+const stageLabels: Partial<Record<Enums<"lead_status">, string>> = {
+  DISC: "Discovered",
+  QUAL: "Qualified",
+  HREV: "Human Review",
+  OUTD: "Outreached",
+  RPLD: "Replied",
+  DEMO: "Demo Booked",
+  CONV: "Converted",
+  NORSP: "No Response",
+  ARCH: "Archived",
+};
+
+const stageColors: Partial<Record<Enums<"lead_status">, string>> = {
+  DISC: "bg-muted-foreground/20",
+  QUAL: "bg-info/40",
+  HREV: "bg-warning/40",
+  OUTD: "bg-primary/40",
+  RPLD: "bg-accent/40",
+  DEMO: "bg-accent/60",
+  CONV: "bg-success/60",
+  NORSP: "bg-destructive/30",
+  ARCH: "bg-muted-foreground/10",
+};
+
+function ProgressBar({ value, max, warn }: { value: number; max: number; warn?: boolean }) {
+  const pct = max > 0 ? Math.min((value / max) * 100, 100) : 0;
+  const isWarn = warn && pct >= 80;
+  return (
+    <div className="w-full h-2 rounded-full bg-muted overflow-hidden">
+      <div
+        className={`h-full rounded-full transition-all ${isWarn ? "bg-warning" : "bg-primary"}`}
+        style={{ width: `${pct}%` }}
+      />
+    </div>
+  );
+}
 
 export default function Dashboard() {
-  const [stats, setStats] = useState({ brands: 0, campaigns: 0, leads: 0, converted: 0 });
+  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const load = async () => {
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+
+    const [brandsRes, leadsRes, messagesRes, campaignsRes] = await Promise.all([
+      supabase.from("brands").select("id, name, signup_target").order("name"),
+      supabase.from("leads").select("status, brand_id"),
+      supabase.from("messages_log").select("id", { count: "exact", head: true }).gte("sent_at", todayStart.toISOString()),
+      supabase.from("campaigns").select("daily_limit, status"),
+    ]);
+
+    const allLeads = leadsRes.data ?? [];
+    const brands = brandsRes.data ?? [];
+
+    const stageBreakdown: Partial<Record<Enums<"lead_status">, number>> = {};
+    for (const lead of allLeads) {
+      const s = lead.status as Enums<"lead_status">;
+      stageBreakdown[s] = (stageBreakdown[s] ?? 0) + 1;
+    }
+
+    const brandsData = brands.map((brand) => ({
+      brand,
+      converted: allLeads.filter((l) => l.brand_id === brand.id && l.status === "CONV").length,
+    }));
+
+    const activeCampaigns = (campaignsRes.data ?? []).filter((c) => c.status === "active");
+    const totalDailyLimit = activeCampaigns.reduce((sum, c) => sum + (c.daily_limit ?? 0), 0);
+
+    setStats({
+      totalLeads: allLeads.length,
+      converted: stageBreakdown["CONV"] ?? 0,
+      pendingReview: stageBreakdown["HREV"] ?? 0,
+      messagesToday: messagesRes.count ?? 0,
+      totalDailyLimit,
+      brandsData,
+      stageBreakdown,
+    });
+    setLoading(false);
+  };
 
   useEffect(() => {
-    async function load() {
-      const [brands, campaigns, leads, converted] = await Promise.all([
-        supabase.from("brands").select("id", { count: "exact", head: true }),
-        supabase.from("campaigns").select("id", { count: "exact", head: true }),
-        supabase.from("leads").select("id", { count: "exact", head: true }),
-        supabase.from("leads").select("id", { count: "exact", head: true }).eq("status", "CONV"),
-      ]);
-      setStats({
-        brands: brands.count ?? 0,
-        campaigns: campaigns.count ?? 0,
-        leads: leads.count ?? 0,
-        converted: converted.count ?? 0,
-      });
-    }
     load();
+
+    const channel = supabase
+      .channel("dashboard-realtime")
+      .on("postgres_changes", { event: "*", schema: "public", table: "leads" }, load)
+      .on("postgres_changes", { event: "*", schema: "public", table: "messages_log" }, load)
+      .subscribe();
+
+    return () => { supabase.removeChannel(channel); };
   }, []);
 
-  const cards = [
-    { title: "Brands", value: stats.brands, icon: Building2, color: "text-primary" },
-    { title: "Campaigns", value: stats.campaigns, icon: Megaphone, color: "text-accent" },
-    { title: "Total Leads", value: stats.leads, icon: Users, color: "text-info" },
-    { title: "Converted", value: stats.converted, icon: TrendingUp, color: "text-success" },
-  ];
+  const statCards = stats
+    ? [
+        { title: "Total Leads", value: stats.totalLeads, icon: Users, color: "text-info" },
+        { title: "Converted", value: stats.converted, icon: TrendingUp, color: "text-success" },
+        { title: "Pending Review", value: stats.pendingReview, icon: ClipboardCheck, color: "text-warning" },
+        { title: "Messages Today", value: stats.messagesToday, icon: MessageSquare, color: "text-accent" },
+      ]
+    : [];
+
+  const funnelStages: Enums<"lead_status">[] = ["DISC", "QUAL", "HREV", "OUTD", "RPLD", "DEMO", "CONV"];
 
   return (
     <div className="space-y-8">
@@ -38,31 +127,156 @@ export default function Dashboard() {
         <p className="text-muted-foreground mt-1">Your growth operating system at a glance.</p>
       </div>
 
+      {/* Stat Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map((card) => (
-          <Card key={card.title} className="border-border/50">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{card.title}</CardTitle>
-              <card.icon className={`h-5 w-5 ${card.color}`} />
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">{card.value}</div>
-            </CardContent>
-          </Card>
-        ))}
+        {loading
+          ? Array.from({ length: 4 }).map((_, i) => (
+              <Card key={i} className="border-border/50">
+                <CardHeader className="pb-2">
+                  <div className="h-4 w-24 rounded bg-muted animate-pulse" />
+                </CardHeader>
+                <CardContent>
+                  <div className="h-8 w-16 rounded bg-muted animate-pulse" />
+                </CardContent>
+              </Card>
+            ))
+          : statCards.map((card) => (
+              <Card key={card.title} className="border-border/50">
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle className="text-sm font-medium text-muted-foreground">{card.title}</CardTitle>
+                  <card.icon className={`h-5 w-5 ${card.color}`} />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-3xl font-bold">{card.value}</div>
+                </CardContent>
+              </Card>
+            ))}
       </div>
 
-      <Card className="border-border/50">
-        <CardHeader>
-          <CardTitle className="text-lg">Getting Started</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm text-muted-foreground">
-          <p>1. <strong>Set up brands</strong> — Create Storvo and ZebraLink Card with their signup targets.</p>
-          <p>2. <strong>Create a campaign</strong> — Define your ICP, pick a platform, set daily limits.</p>
-          <p>3. <strong>Import leads</strong> — Upload a CSV of Instagram handles or LinkedIn profiles.</p>
-          <p>4. <strong>Track the pipeline</strong> — Watch leads move from Discovered → Converted.</p>
-        </CardContent>
-      </Card>
+      {/* Messages sent today vs daily limit */}
+      {stats && stats.totalDailyLimit > 0 && (
+        <Card className="border-border/50">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm font-medium flex items-center gap-2">
+                <MessageSquare className="h-4 w-4 text-accent" />
+                Messages Sent Today
+              </CardTitle>
+              {stats.messagesToday / stats.totalDailyLimit >= 0.8 && (
+                <div className="flex items-center gap-1 text-xs text-warning font-medium">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  Approaching daily limit
+                </div>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <ProgressBar value={stats.messagesToday} max={stats.totalDailyLimit} warn />
+            <p className="text-xs text-muted-foreground">
+              {stats.messagesToday} / {stats.totalDailyLimit} messages sent (active campaigns)
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Brand Goal Progress */}
+      {stats && stats.brandsData.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {stats.brandsData.map(({ brand, converted }) => {
+            const target = brand.signup_target ?? 0;
+            return (
+              <Card key={brand.id} className="border-border/50">
+                <CardHeader className="pb-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary text-sm font-bold">
+                        {brand.name[0]}
+                      </div>
+                      <CardTitle className="text-sm font-semibold">{brand.name}</CardTitle>
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      {converted} / {target || "—"} signups
+                    </span>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  <ProgressBar value={converted} max={target || 1} />
+                  <p className="text-xs text-muted-foreground">
+                    {target > 0
+                      ? `${Math.round((converted / target) * 100)}% of ${target.toLocaleString()} signup goal`
+                      : "No signup target set"}
+                  </p>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Pipeline Funnel */}
+      {stats && stats.totalLeads > 0 && (
+        <Card className="border-border/50">
+          <CardHeader>
+            <CardTitle className="text-base">Pipeline Breakdown</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {funnelStages.map((stage) => {
+                const count = stats.stageBreakdown[stage] ?? 0;
+                const pct = stats.totalLeads > 0 ? (count / stats.totalLeads) * 100 : 0;
+                return (
+                  <div key={stage} className="flex items-center gap-3">
+                    <span className="w-28 shrink-0 text-xs text-muted-foreground">{stageLabels[stage]}</span>
+                    <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${stageColors[stage]}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <span className="w-8 text-right text-xs font-medium text-foreground">{count}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Pending Review Alert */}
+      {stats && stats.pendingReview > 0 && (
+        <Card className="border-warning/30 bg-warning/5">
+          <CardContent className="flex items-center gap-3 py-4">
+            <ClipboardCheck className="h-5 w-5 text-warning shrink-0" />
+            <div className="flex-1">
+              <p className="text-sm font-semibold">
+                {stats.pendingReview} lead{stats.pendingReview !== 1 ? "s" : ""} waiting in Human Review queue
+              </p>
+              <p className="text-xs text-muted-foreground">Scored 3–4. Needs your approval before outreach.</p>
+            </div>
+            <a
+              href="/review"
+              className="shrink-0 text-xs font-medium text-primary hover:underline"
+            >
+              Review now →
+            </a>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Getting Started (only shown when no data yet) */}
+      {stats && stats.totalLeads === 0 && (
+        <Card className="border-border/50">
+          <CardHeader>
+            <CardTitle className="text-lg">Getting Started</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm text-muted-foreground">
+            <p>1. <strong>Set up brands</strong> — Create Storvo and ZebraLink Card with their signup targets.</p>
+            <p>2. <strong>Create a campaign</strong> — Define your ICP, pick a platform, set daily limits.</p>
+            <p>3. <strong>Import leads</strong> — Upload a CSV of Instagram handles or LinkedIn profiles.</p>
+            <p>4. <strong>Track the pipeline</strong> — Watch leads move from Discovered → Converted.</p>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -6,7 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Kanban, User, ChevronRight } from "lucide-react";
+import { Kanban, User, ChevronRight, Download } from "lucide-react";
+import { toast } from "@/hooks/use-toast";
 import type { Tables, Enums } from "@/integrations/supabase/types";
 import { Constants } from "@/integrations/supabase/types";
 
@@ -53,6 +54,32 @@ const prevStageMap: Partial<Record<Enums<"lead_status">, Enums<"lead_status">>> 
   CONV: "DEMO",
 };
 
+const CSV_HEADERS: (keyof Lead)[] = [
+  "handle", "full_name", "company_name", "platform", "status",
+  "score", "notes", "discovery_date", "last_contact_date",
+  "next_followup_date", "messages_sent_count", "reply_received",
+  "converted_date", "archived_reason",
+];
+
+function exportLeadsToCSV(leads: Lead[], campaignName: string) {
+  const escapeCell = (val: unknown) => {
+    if (val == null) return "";
+    return `"${String(val).replace(/"/g, '""')}"`;
+  };
+  const rows = [
+    CSV_HEADERS.join(","),
+    ...leads.map((l) => CSV_HEADERS.map((h) => escapeCell(l[h])).join(",")),
+  ];
+  const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  const slug = campaignName.replace(/[^a-z0-9]/gi, "-").toLowerCase();
+  a.download = `leads-${slug}-${new Date().toISOString().split("T")[0]}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function Pipeline() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [selectedCampaign, setSelectedCampaign] = useState<string>("all");
@@ -60,7 +87,7 @@ export default function Pipeline() {
   const [loading, setLoading] = useState(true);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
 
-  const fetchLeads = async () => {
+  const fetchLeads = useCallback(async () => {
     setLoading(true);
     const query = supabase.from("leads").select("*").order("created_at", { ascending: false });
     if (selectedCampaign !== "all") {
@@ -69,7 +96,7 @@ export default function Pipeline() {
     const { data } = await query;
     if (data) setLeads(data);
     setLoading(false);
-  };
+  }, [selectedCampaign]);
 
   useEffect(() => {
     supabase.from("campaigns").select("*, brands(name)").then(({ data }) => {
@@ -79,25 +106,41 @@ export default function Pipeline() {
 
   useEffect(() => {
     fetchLeads();
-  }, [selectedCampaign]);
+  }, [fetchLeads]);
 
   useEffect(() => {
     const channel = supabase
-      .channel("leads-realtime")
-      .on("postgres_changes", { event: "*", schema: "public", table: "leads" }, () => {
-        fetchLeads();
-      })
+      .channel(`leads-realtime-${selectedCampaign}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "leads" }, fetchLeads)
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [selectedCampaign]);
+  }, [fetchLeads, selectedCampaign]);
 
   const handleStatusChange = async (leadId: string, newStatus: Enums<"lead_status">) => {
     const updates = newStatus === "CONV"
       ? { status: newStatus, converted_date: new Date().toISOString() }
       : { status: newStatus };
 
-    await supabase.from("leads").update(updates).eq("id", leadId);
-    setSelectedLead((prev) => prev && prev.id === leadId ? { ...prev, status: newStatus } : prev);
+    const { error } = await supabase.from("leads").update(updates).eq("id", leadId);
+    if (error) {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+      return;
+    }
+    setLeads((prev) => prev.map((l) => l.id === leadId ? { ...l, ...updates } : l));
+    setSelectedLead((prev) => prev?.id === leadId ? { ...prev, ...updates } : prev);
+  };
+
+  const handleExport = () => {
+    if (leads.length === 0) {
+      toast({ title: "Nothing to export", description: "No leads in current view.", variant: "destructive" });
+      return;
+    }
+    const campaignLabel =
+      selectedCampaign === "all"
+        ? "all-campaigns"
+        : campaigns.find((c) => c.id === selectedCampaign)?.name ?? "campaign";
+    exportLeadsToCSV(leads, campaignLabel);
+    toast({ title: `${leads.length} leads exported` });
   };
 
   const stages = Constants.public.Enums.lead_status;
@@ -109,19 +152,25 @@ export default function Pipeline() {
           <h1 className="text-3xl font-bold tracking-tight">Pipeline</h1>
           <p className="text-muted-foreground mt-1">Track leads through every stage.</p>
         </div>
-        <Select value={selectedCampaign} onValueChange={setSelectedCampaign}>
-          <SelectTrigger className="w-64">
-            <SelectValue placeholder="All campaigns" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Campaigns</SelectItem>
-            {campaigns.map((c) => (
-              <SelectItem key={c.id} value={c.id}>
-                {c.name} ({c.brands?.name})
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="flex items-center gap-3 flex-wrap">
+          <Select value={selectedCampaign} onValueChange={setSelectedCampaign}>
+            <SelectTrigger className="w-64">
+              <SelectValue placeholder="All campaigns" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Campaigns</SelectItem>
+              {campaigns.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name} ({c.brands?.name})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button variant="outline" size="sm" onClick={handleExport} disabled={leads.length === 0}>
+            <Download className="h-4 w-4 mr-2" />
+            Export CSV
+          </Button>
+        </div>
       </div>
 
       {leads.length === 0 && !loading ? (
@@ -243,7 +292,6 @@ export default function Pipeline() {
                   ) : null}
                 </div>
 
-                {/* Stage transition buttons */}
                 <div className="flex items-center gap-2 pt-2 border-t border-border">
                   {prevStageMap[selectedLead.status] && (
                     <Button

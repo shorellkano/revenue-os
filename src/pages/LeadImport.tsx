@@ -122,7 +122,7 @@ export default function LeadImport() {
     const campaign = campaigns.find((c) => c.id === selectedCampaign);
     if (!campaign) return;
 
-    const leads = csvRows.map((row) => {
+    const parsedLeads = csvRows.map((row) => {
       const getVal = (field: string) => {
         const csvCol = mapping[field];
         if (!csvCol) return null;
@@ -154,8 +154,35 @@ export default function LeadImport() {
       };
     }).filter((l) => l.handle);
 
-    if (leads.length === 0) {
+    if (parsedLeads.length === 0) {
       toast({ title: "No valid leads", description: "All rows had empty handles.", variant: "destructive" });
+      setImporting(false);
+      return;
+    }
+
+    // Duplicate detection — fetch existing handles in this campaign AND across all campaigns
+    const [inCampaignRes, crossCampaignRes] = await Promise.all([
+      supabase.from("leads").select("handle").eq("campaign_id", selectedCampaign),
+      supabase.from("leads").select("handle").neq("campaign_id", selectedCampaign).in("handle", parsedLeads.map((l) => l.handle)),
+    ]);
+
+    const existingInCampaign = new Set(
+      (inCampaignRes.data ?? []).map((l) => l.handle?.toLowerCase())
+    );
+    const existingCrossCampaign = new Set(
+      (crossCampaignRes.data ?? []).map((l) => l.handle?.toLowerCase())
+    );
+
+    const uniqueLeads = parsedLeads.filter((l) => !existingInCampaign.has(l.handle.toLowerCase()));
+    const withinDupes = parsedLeads.length - uniqueLeads.length;
+    const crossDupes = uniqueLeads.filter((l) => existingCrossCampaign.has(l.handle.toLowerCase())).length;
+
+    if (uniqueLeads.length === 0) {
+      toast({
+        title: "All leads are duplicates",
+        description: `${withinDupes} leads already exist in this campaign. Nothing imported.`,
+        variant: "destructive",
+      });
       setImporting(false);
       return;
     }
@@ -165,8 +192,8 @@ export default function LeadImport() {
     let qualCount = 0;
     let hrevCount = 0;
 
-    for (let i = 0; i < leads.length; i += chunkSize) {
-      const chunk = leads.slice(i, i + chunkSize);
+    for (let i = 0; i < uniqueLeads.length; i += chunkSize) {
+      const chunk = uniqueLeads.slice(i, i + chunkSize);
       const { error, data } = await supabase.from("leads").insert(chunk).select("id, status");
       if (error) {
         toast({ title: "Import error", description: error.message, variant: "destructive" });
@@ -178,9 +205,17 @@ export default function LeadImport() {
       hrevCount += data?.filter((d) => d.status === "HREV").length ?? 0;
     }
 
+    const parts = [
+      `${qualCount} auto-qualified`,
+      `${hrevCount} need human review`,
+      totalInserted - qualCount - hrevCount > 0 ? `${totalInserted - qualCount - hrevCount} in Discovered` : null,
+      withinDupes > 0 ? `${withinDupes} duplicate${withinDupes !== 1 ? "s" : ""} skipped` : null,
+      crossDupes > 0 ? `${crossDupes} also exist in other campaigns` : null,
+    ].filter(Boolean);
+
     toast({
       title: `${totalInserted} leads imported`,
-      description: `${qualCount} auto-qualified, ${hrevCount} need human review, rest in Discovered.`,
+      description: parts.join(" · "),
     });
     setImporting(false);
     setImported(true);

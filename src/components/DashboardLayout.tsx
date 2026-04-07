@@ -45,7 +45,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
             <TrendingUp className="h-5 w-5" />
           </div>
-          <span className="text-lg font-bold tracking-tight">RevenueOS</span>
+          <span className="text-lg font-bold tracking-tight">Revenue OS</span>
           <Button
             variant="ghost"
             size="icon"
@@ -106,7 +106,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           </Button>
           <div className="flex items-center gap-2">
             <TrendingUp className="h-5 w-5 text-primary" />
-            <span className="font-bold">RevenueOS</span>
+            <span className="font-bold">Revenue OS</span>
           </div>
         </header>
         <main className="flex-1 overflow-y-auto p-6">{children}</main>
