@@ -1,0 +1,436 @@
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/hooks/use-toast";
+import {
+  Send,
+  Copy,
+  CheckCheck,
+  AlertTriangle,
+  CalendarClock,
+  Clock,
+} from "lucide-react";
+import { Tables } from "@/integrations/supabase/types";
+
+type FollowUpSchedule = Tables<"follow_up_schedules">;
+type Lead = Tables<"leads">;
+type Campaign = Tables<"campaigns">;
+type Brand = Tables<"brands">;
+type Template = Tables<"templates">;
+
+interface FollowUpItem {
+  schedule: FollowUpSchedule;
+  lead: Lead;
+  campaign: Campaign;
+  brand: Brand;
+  template: Template | null;
+}
+
+function resolveTokens(text: string, lead: Lead, campaign: Campaign, brand: Brand): string {
+  const firstName = lead.full_name ? lead.full_name.split(" ")[0] : "@" + lead.handle;
+  const signupLink = `https://app.${brand.name.toLowerCase().replace(/\s+/g, "")}.com/signup?ref=${campaign.id.slice(0, 8)}`;
+  return text
+    .replace(/\{\{first_name\}\}/gi, firstName)
+    .replace(/\{\{platform\}\}/gi, campaign.platform)
+    .replace(/\{\{product_signal\}\}/gi, "[your recent work]")
+    .replace(/\{\{brand_name\}\}/gi, brand.name)
+    .replace(/\{\{signup_link\}\}/gi, signupLink)
+    .replace(/\{\{sender_name\}\}/gi, "The Team");
+}
+
+function daysOverdue(scheduledFor: string, today: string): number {
+  const diff = new Date(today).getTime() - new Date(scheduledFor).getTime();
+  return Math.floor(diff / (1000 * 60 * 60 * 24));
+}
+
+const TYPE_LABELS: Record<string, string> = {
+  day3: "Day 3 — Follow-up",
+  day7: "Day 7 — Final Follow-up",
+};
+
+export default function FollowUps() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+
+  const [items, setItems] = useState<FollowUpItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [sentToday, setSentToday] = useState<Record<string, number>>({});
+  const [dailyLimits, setDailyLimits] = useState<Record<string, number>>({});
+  const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchFollowUps();
+  }, []);
+
+  async function fetchFollowUps() {
+    setLoading(true);
+    const today = new Date().toISOString().split("T")[0];
+
+    const { data: schedules } = await supabase
+      .from("follow_up_schedules")
+      .select("*")
+      .lte("scheduled_for", today)
+      .eq("status", "pending")
+      .order("scheduled_for");
+
+    if (!schedules || schedules.length === 0) {
+      setItems([]);
+      setLoading(false);
+      return;
+    }
+
+    const leadIds = [...new Set(schedules.map((s) => s.lead_id))];
+    const { data: leads } = await supabase.from("leads").select("*").in("id", leadIds);
+    if (!leads) { setLoading(false); return; }
+
+    const campaignIds = [...new Set(leads.map((l) => l.campaign_id))];
+    const { data: campaigns } = await supabase.from("campaigns").select("*").in("id", campaignIds);
+    if (!campaigns) { setLoading(false); return; }
+
+    const brandIds = [...new Set(campaigns.map((c) => c.brand_id))];
+    const { data: brands } = await supabase.from("brands").select("*").in("id", brandIds);
+
+    const { data: templates } = await supabase
+      .from("templates")
+      .select("*")
+      .in("campaign_id", campaignIds)
+      .in("template_type", ["day3", "day7"])
+      .not("approved_at", "is", null);
+
+    const leadsMap: Record<string, Lead> = {};
+    leads.forEach((l) => { leadsMap[l.id] = l; });
+
+    const campaignsMap: Record<string, Campaign> = {};
+    campaigns.forEach((c) => { campaignsMap[c.id] = c; });
+
+    const brandsMap: Record<string, Brand> = {};
+    (brands || []).forEach((b) => { brandsMap[b.id] = b; });
+
+    const templateMap: Record<string, Template> = {};
+    (templates || []).forEach((t) => {
+      const key = `${t.campaign_id}:${t.template_type}`;
+      if (!templateMap[key] || t.active) templateMap[key] = t;
+    });
+
+    const result: FollowUpItem[] = schedules
+      .map((schedule) => {
+        const lead = leadsMap[schedule.lead_id];
+        if (!lead) return null;
+        const campaign = campaignsMap[lead.campaign_id];
+        if (!campaign) return null;
+        const brand = brandsMap[campaign.brand_id];
+        const template = templateMap[`${campaign.id}:${schedule.scheduled_type}`] || null;
+        return { schedule, lead, campaign, brand, template };
+      })
+      .filter(Boolean) as FollowUpItem[];
+
+    setItems(result);
+
+    const limits: Record<string, number> = {};
+    campaigns.forEach((c) => { limits[c.id] = c.daily_limit || 50; });
+    setDailyLimits(limits);
+
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const counts: Record<string, number> = {};
+    for (const campId of campaignIds) {
+      const { count } = await supabase
+        .from("messages_log")
+        .select("id", { count: "exact", head: true })
+        .gte("sent_at", todayStart.toISOString());
+      counts[campId] = count || 0;
+    }
+    setSentToday(counts);
+    setLoading(false);
+  }
+
+  async function handleSendEmail(item: FollowUpItem) {
+    if (!item.template) return;
+    const message = resolveTokens(item.template.body, item.lead, item.campaign, item.brand);
+    const subject = item.template.subject
+      ? resolveTokens(item.template.subject, item.lead, item.campaign, item.brand)
+      : `Following up, ${item.lead.full_name?.split(" ")[0] || item.lead.handle}`;
+
+    setActionLoading((prev) => ({ ...prev, [item.schedule.id]: true }));
+    try {
+      const res = await fetch("/api/send-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to: item.lead.handle, subject, body: message }),
+      });
+      const result = await res.json();
+      if (!res.ok) {
+        toast({ title: "Email failed", description: result.error, variant: "destructive" });
+        return;
+      }
+      await completeFollowUp(item);
+      toast({ title: "Follow-up sent", description: `Email sent to ${item.lead.handle}` });
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [item.schedule.id]: false }));
+    }
+  }
+
+  async function handleMarkSent(item: FollowUpItem) {
+    setActionLoading((prev) => ({ ...prev, [item.schedule.id]: true }));
+    await completeFollowUp(item);
+    toast({ title: "Marked as sent", description: `${item.lead.handle} follow-up logged` });
+    setActionLoading((prev) => ({ ...prev, [item.schedule.id]: false }));
+  }
+
+  async function completeFollowUp(item: FollowUpItem) {
+    const now = new Date().toISOString();
+
+    await supabase.from("messages_log").insert({
+      lead_id: item.lead.id,
+      template_id: item.template?.id || null,
+      sent_at: now,
+      sent_by: user?.id || null,
+      status: "sent",
+    });
+
+    await supabase.from("leads").update({
+      last_contact_date: now,
+      messages_sent_count: (item.lead.messages_sent_count || 0) + 1,
+    }).eq("id", item.lead.id);
+
+    await supabase.from("follow_up_schedules").update({
+      status: "completed",
+      completed_at: now,
+    }).eq("id", item.schedule.id);
+
+    if (item.schedule.scheduled_type === "day3") {
+      const day7 = new Date();
+      day7.setDate(day7.getDate() + 4);
+      await supabase.from("follow_up_schedules").insert({
+        lead_id: item.lead.id,
+        scheduled_type: "day7" as const,
+        scheduled_for: day7.toISOString().split("T")[0],
+        status: "pending",
+      });
+    }
+
+    setSentToday((prev) => ({
+      ...prev,
+      [item.campaign.id]: (prev[item.campaign.id] || 0) + 1,
+    }));
+    setItems((prev) => prev.filter((i) => i.schedule.id !== item.schedule.id));
+  }
+
+  function handleCopy(text: string, id: string) {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  }
+
+  const today = new Date().toISOString().split("T")[0];
+  const overdueItems = items.filter((i) => i.schedule.scheduled_for < today);
+  const day3Items = items.filter((i) => i.schedule.scheduled_type === "day3");
+  const day7Items = items.filter((i) => i.schedule.scheduled_type === "day7");
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Follow-ups</h1>
+          <p className="text-muted-foreground text-sm mt-0.5">
+            Day 3 and Day 7 follow-ups queued and due for sending
+          </p>
+        </div>
+        {items.length > 0 && (
+          <Badge className="bg-orange-100 text-orange-700 border-orange-200 text-sm px-3 py-1">
+            <CalendarClock className="w-3.5 h-3.5 mr-1.5" />
+            {items.length} due
+          </Badge>
+        )}
+      </div>
+
+      {overdueItems.length > 0 && (
+        <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-center gap-2 text-sm text-red-700">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>
+            <strong>{overdueItems.length}</strong> overdue follow-up{overdueItems.length > 1 ? "s" : ""} — these should have gone out already. Send as soon as possible.
+          </span>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="space-y-3">
+          {[1, 2, 3].map((i) => <Skeleton key={i} className="h-40 rounded-xl" />)}
+        </div>
+      ) : items.length === 0 ? (
+        <div className="border border-dashed rounded-xl p-12 text-center text-muted-foreground">
+          <CheckCheck className="w-10 h-10 mx-auto mb-3 text-green-500" />
+          <p className="font-semibold text-base">All caught up!</p>
+          <p className="text-sm mt-1">
+            No follow-ups due. They'll appear here automatically when Day 3 or Day 7 arrives after outreach.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-8">
+          {(
+            [
+              { label: "Day 3 — Follow-up", list: day3Items },
+              { label: "Day 7 — Final Follow-up", list: day7Items },
+            ] as const
+          ).map(({ label, list }) =>
+            list.length > 0 ? (
+              <div key={label}>
+                <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">
+                  {label}
+                </h2>
+                <div className="space-y-3">
+                  {list.map((item) => {
+                    const isEmail = item.campaign.platform === "email";
+                    const message = item.template
+                      ? resolveTokens(item.template.body, item.lead, item.campaign, item.brand)
+                      : null;
+                    const subject = item.template?.subject
+                      ? resolveTokens(item.template.subject, item.lead, item.campaign, item.brand)
+                      : null;
+                    const overdueDays = daysOverdue(item.schedule.scheduled_for, today);
+                    const isBusy = actionLoading[item.schedule.id];
+                    const isCopied = copiedId === item.schedule.id;
+                    const sent = sentToday[item.campaign.id] || 0;
+                    const limit = dailyLimits[item.campaign.id] || 50;
+                    const atLimit = sent >= limit;
+
+                    return (
+                      <Card
+                        key={item.schedule.id}
+                        className="border hover:shadow-md transition-shadow"
+                        data-testid={`card-followup-${item.schedule.id}`}
+                      >
+                        <CardContent className="p-4 space-y-3">
+                          <div className="flex items-start justify-between gap-4">
+                            <div className="space-y-0.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-semibold text-sm">
+                                  {item.lead.full_name || item.lead.handle}
+                                </span>
+                                {item.lead.full_name && (
+                                  <span className="text-xs text-muted-foreground font-mono">
+                                    @{item.lead.handle}
+                                  </span>
+                                )}
+                                <Badge variant="outline" className="text-xs">
+                                  {item.brand.name} — {item.campaign.name}
+                                </Badge>
+                              </div>
+                              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                <Clock className="w-3 h-3" />
+                                {overdueDays > 0 ? (
+                                  <span className="text-red-600 font-medium">
+                                    {overdueDays} day{overdueDays > 1 ? "s" : ""} overdue
+                                  </span>
+                                ) : (
+                                  <span>Due today</span>
+                                )}
+                                <span className="text-muted-foreground/50">·</span>
+                                <span>{item.campaign.platform}</span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              {!item.template ? (
+                                <Badge variant="secondary" className="text-xs text-orange-600 bg-orange-50">
+                                  No template
+                                </Badge>
+                              ) : (
+                                <>
+                                  {!isEmail && (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-8 text-xs"
+                                      onClick={() => handleCopy(message!, item.schedule.id)}
+                                      disabled={!message}
+                                      data-testid={`button-copy-${item.schedule.id}`}
+                                    >
+                                      {isCopied ? (
+                                        <><CheckCheck className="w-3.5 h-3.5 mr-1 text-green-600" />Copied</>
+                                      ) : (
+                                        <><Copy className="w-3.5 h-3.5 mr-1" />Copy</>
+                                      )}
+                                    </Button>
+                                  )}
+                                  {isEmail ? (
+                                    <Button
+                                      size="sm"
+                                      className="h-8 text-xs"
+                                      onClick={() => handleSendEmail(item)}
+                                      disabled={isBusy || atLimit}
+                                      data-testid={`button-send-${item.schedule.id}`}
+                                    >
+                                      <Send className="w-3.5 h-3.5 mr-1.5" />
+                                      {isBusy ? "Sending…" : "Send Email"}
+                                    </Button>
+                                  ) : (
+                                    <Button
+                                      size="sm"
+                                      className="h-8 text-xs bg-green-600 hover:bg-green-700"
+                                      onClick={() => handleMarkSent(item)}
+                                      disabled={isBusy || atLimit}
+                                      data-testid={`button-mark-sent-${item.schedule.id}`}
+                                    >
+                                      <CheckCheck className="w-3.5 h-3.5 mr-1.5" />
+                                      {isBusy ? "Saving…" : "Mark Sent"}
+                                    </Button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          {!item.template && (
+                            <p className="text-xs text-orange-600 bg-orange-50 rounded-lg px-3 py-2">
+                              No approved {item.schedule.scheduled_type === "day3" ? "Day 3" : "Day 7"} template for this campaign.{" "}
+                              <a href="/templates" className="underline">Create one in Templates →</a>
+                            </p>
+                          )}
+
+                          {message && (
+                            <>
+                              {subject && (
+                                <p className="text-xs text-muted-foreground font-medium">
+                                  Subject: <span className="text-foreground">{subject}</span>
+                                </p>
+                              )}
+                              <div
+                                className="bg-muted/40 rounded-lg p-3 text-sm whitespace-pre-wrap font-mono leading-relaxed max-h-36 overflow-y-auto"
+                                data-testid={`text-message-${item.schedule.id}`}
+                              >
+                                {message}
+                              </div>
+                              {item.template?.cta && (
+                                <p className="text-xs text-primary font-medium">
+                                  CTA: {resolveTokens(item.template.cta, item.lead, item.campaign, item.brand)}
+                                </p>
+                              )}
+                            </>
+                          )}
+
+                          {atLimit && (
+                            <p className="text-xs text-red-600 flex items-center gap-1">
+                              <AlertTriangle className="w-3 h-3" /> Daily limit reached for this campaign. Come back tomorrow.
+                            </p>
+                          )}
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

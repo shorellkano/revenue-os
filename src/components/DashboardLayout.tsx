@@ -15,6 +15,7 @@ import {
   TrendingUp,
   FileText,
   Send,
+  CalendarClock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,7 @@ const navItems = [
   { to: "/review", icon: ClipboardCheck, label: "Review Queue" },
   { to: "/templates", icon: FileText, label: "Templates" },
   { to: "/outreach", icon: Send, label: "Outreach" },
+  { to: "/followups", icon: CalendarClock, label: "Follow-ups" },
   { to: "/pipeline", icon: Kanban, label: "Pipeline" },
 ];
 

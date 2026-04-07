@@ -29,6 +29,7 @@ Multi-brand growth operating system for managing lead pipelines across Storvo, Z
 | `/review` | ReviewQueue | Human review of HREV leads (approve/discard) |
 | `/templates` | Templates | Template builder with tokens, A/B variants, approval |
 | `/outreach` | Outreach | Send queue — email via Resend, manual for other platforms |
+| `/followups` | FollowUps | Day 3 and Day 7 follow-up queue with auto-scheduling |
 | `/pipeline` | Pipeline | Kanban board of all 9 lead stages + CSV export |
 
 ## Lead Scoring & Routing
@@ -42,7 +43,7 @@ Multi-brand growth operating system for managing lead pipelines across Storvo, Z
 - ✅ Phase 0 — Auth, brands, campaigns, CSV import, duplicate detection
 - ✅ Phase 1 — Pipeline, qualification scoring, human review queue, real-time updates, dashboard KPIs
 - ✅ Phase 2 — Template builder (tokens, A/B variants, approval workflow), outreach queue (email via Resend, manual for Instagram/TikTok/LinkedIn/WhatsApp)
-- ⬜ Phase 3 — Follow-up scheduler (Day 3 / Day 7 automation)
+- ✅ Phase 3 — Follow-up scheduler: auto-schedules Day 3 on outreach, Day 7 on Day 3 completion; Follow-ups page shows due/overdue queue with send/mark-sent per platform
 - ⬜ Phase 4 — Analytics, weekly digest reports
 
 ## Database (Supabase)

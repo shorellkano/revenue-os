@@ -157,18 +157,29 @@ export default function Outreach() {
   }
 
   async function markLeadSent(lead: Lead) {
+    const now = new Date().toISOString();
     await supabase.from("messages_log").insert({
       lead_id: lead.id,
       template_id: selectedTemplate?.id || null,
-      sent_at: new Date().toISOString(),
+      sent_at: now,
       sent_by: user?.id || null,
       status: "sent",
     });
     await supabase.from("leads").update({
       status: "OUTD",
-      last_contact_date: new Date().toISOString(),
+      last_contact_date: now,
       messages_sent_count: (lead.messages_sent_count || 0) + 1,
     }).eq("id", lead.id);
+
+    const day3Date = new Date();
+    day3Date.setDate(day3Date.getDate() + 3);
+    await supabase.from("follow_up_schedules").insert({
+      lead_id: lead.id,
+      scheduled_type: "day3" as const,
+      scheduled_for: day3Date.toISOString().split("T")[0],
+      status: "pending",
+    });
+
     setLeads((prev) => prev.filter((l) => l.id !== lead.id));
     setSentToday((n) => n + 1);
   }

@@ -14,6 +14,7 @@ import Pipeline from "@/pages/Pipeline";
 import ReviewQueue from "@/pages/ReviewQueue";
 import Templates from "@/pages/Templates";
 import Outreach from "@/pages/Outreach";
+import FollowUps from "@/pages/FollowUps";
 import NotFound from "@/pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -49,6 +50,7 @@ const App = () => (
             <Route path="/review" element={<ProtectedRoute><ReviewQueue /></ProtectedRoute>} />
             <Route path="/templates" element={<ProtectedRoute><Templates /></ProtectedRoute>} />
             <Route path="/outreach" element={<ProtectedRoute><Outreach /></ProtectedRoute>} />
+            <Route path="/followups" element={<ProtectedRoute><FollowUps /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>
