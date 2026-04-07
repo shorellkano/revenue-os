@@ -14,16 +14,442 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      analytics_snapshots: {
+        Row: {
+          campaign_id: string
+          conversion_rate: number | null
+          conversions: number | null
+          created_at: string
+          date: string
+          id: string
+          leads_discovered: number | null
+          leads_qualified: number | null
+          messages_sent: number | null
+          replies_received: number | null
+          response_rate: number | null
+        }
+        Insert: {
+          campaign_id: string
+          conversion_rate?: number | null
+          conversions?: number | null
+          created_at?: string
+          date?: string
+          id?: string
+          leads_discovered?: number | null
+          leads_qualified?: number | null
+          messages_sent?: number | null
+          replies_received?: number | null
+          response_rate?: number | null
+        }
+        Update: {
+          campaign_id?: string
+          conversion_rate?: number | null
+          conversions?: number | null
+          created_at?: string
+          date?: string
+          id?: string
+          leads_discovered?: number | null
+          leads_qualified?: number | null
+          messages_sent?: number | null
+          replies_received?: number | null
+          response_rate?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "analytics_snapshots_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      brands: {
+        Row: {
+          created_at: string
+          id: string
+          logo_url: string | null
+          name: string
+          signup_target: number | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          logo_url?: string | null
+          name: string
+          signup_target?: number | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          logo_url?: string | null
+          name?: string
+          signup_target?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      campaigns: {
+        Row: {
+          brand_id: string
+          created_at: string
+          created_by: string | null
+          daily_limit: number
+          end_date: string | null
+          icp_definition: string | null
+          id: string
+          name: string
+          platform: Database["public"]["Enums"]["platform_type"]
+          signup_target: number | null
+          start_date: string | null
+          status: Database["public"]["Enums"]["campaign_status"]
+          updated_at: string
+        }
+        Insert: {
+          brand_id: string
+          created_at?: string
+          created_by?: string | null
+          daily_limit?: number
+          end_date?: string | null
+          icp_definition?: string | null
+          id?: string
+          name: string
+          platform: Database["public"]["Enums"]["platform_type"]
+          signup_target?: number | null
+          start_date?: string | null
+          status?: Database["public"]["Enums"]["campaign_status"]
+          updated_at?: string
+        }
+        Update: {
+          brand_id?: string
+          created_at?: string
+          created_by?: string | null
+          daily_limit?: number
+          end_date?: string | null
+          icp_definition?: string | null
+          id?: string
+          name?: string
+          platform?: Database["public"]["Enums"]["platform_type"]
+          signup_target?: number | null
+          start_date?: string | null
+          status?: Database["public"]["Enums"]["campaign_status"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaigns_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      leads: {
+        Row: {
+          archived_reason: string | null
+          assigned_to: string | null
+          brand_id: string
+          campaign_id: string
+          company_name: string | null
+          converted_date: string | null
+          created_at: string
+          discovery_date: string
+          full_name: string | null
+          handle: string | null
+          id: string
+          last_contact_date: string | null
+          messages_sent_count: number | null
+          next_followup_date: string | null
+          notes: string | null
+          platform: Database["public"]["Enums"]["platform_type"]
+          reply_received: boolean | null
+          score: number | null
+          status: Database["public"]["Enums"]["lead_status"]
+          updated_at: string
+        }
+        Insert: {
+          archived_reason?: string | null
+          assigned_to?: string | null
+          brand_id: string
+          campaign_id: string
+          company_name?: string | null
+          converted_date?: string | null
+          created_at?: string
+          discovery_date?: string
+          full_name?: string | null
+          handle?: string | null
+          id?: string
+          last_contact_date?: string | null
+          messages_sent_count?: number | null
+          next_followup_date?: string | null
+          notes?: string | null
+          platform: Database["public"]["Enums"]["platform_type"]
+          reply_received?: boolean | null
+          score?: number | null
+          status?: Database["public"]["Enums"]["lead_status"]
+          updated_at?: string
+        }
+        Update: {
+          archived_reason?: string | null
+          assigned_to?: string | null
+          brand_id?: string
+          campaign_id?: string
+          company_name?: string | null
+          converted_date?: string | null
+          created_at?: string
+          discovery_date?: string
+          full_name?: string | null
+          handle?: string | null
+          id?: string
+          last_contact_date?: string | null
+          messages_sent_count?: number | null
+          next_followup_date?: string | null
+          notes?: string | null
+          platform?: Database["public"]["Enums"]["platform_type"]
+          reply_received?: boolean | null
+          score?: number | null
+          status?: Database["public"]["Enums"]["lead_status"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leads_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leads_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      messages_log: {
+        Row: {
+          created_at: string
+          id: string
+          lead_id: string
+          reply_content: string | null
+          sent_at: string | null
+          sent_by: string | null
+          status: Database["public"]["Enums"]["message_status"]
+          template_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          lead_id: string
+          reply_content?: string | null
+          sent_at?: string | null
+          sent_by?: string | null
+          status?: Database["public"]["Enums"]["message_status"]
+          template_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          lead_id?: string
+          reply_content?: string | null
+          sent_at?: string | null
+          sent_by?: string | null
+          status?: Database["public"]["Enums"]["message_status"]
+          template_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "messages_log_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_log_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      outreach_accounts: {
+        Row: {
+          brand_id: string
+          created_at: string
+          credentials_encrypted: string | null
+          handle: string
+          id: string
+          platform: Database["public"]["Enums"]["platform_type"]
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          brand_id: string
+          created_at?: string
+          credentials_encrypted?: string | null
+          handle: string
+          id?: string
+          platform: Database["public"]["Enums"]["platform_type"]
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          brand_id?: string
+          created_at?: string
+          credentials_encrypted?: string | null
+          handle?: string
+          id?: string
+          platform?: Database["public"]["Enums"]["platform_type"]
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "outreach_accounts_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          created_at: string
+          full_name: string | null
+          id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          avatar_url?: string | null
+          created_at?: string
+          full_name?: string | null
+          id?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          avatar_url?: string | null
+          created_at?: string
+          full_name?: string | null
+          id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      templates: {
+        Row: {
+          active: boolean | null
+          approved_at: string | null
+          approved_by: string | null
+          body: string
+          campaign_id: string
+          created_at: string
+          cta: string | null
+          id: string
+          subject: string | null
+          template_type: Database["public"]["Enums"]["template_type"]
+          updated_at: string
+          variant: string | null
+        }
+        Insert: {
+          active?: boolean | null
+          approved_at?: string | null
+          approved_by?: string | null
+          body: string
+          campaign_id: string
+          created_at?: string
+          cta?: string | null
+          id?: string
+          subject?: string | null
+          template_type?: Database["public"]["Enums"]["template_type"]
+          updated_at?: string
+          variant?: string | null
+        }
+        Update: {
+          active?: boolean | null
+          approved_at?: string | null
+          approved_by?: string | null
+          body?: string
+          campaign_id?: string
+          created_at?: string
+          cta?: string | null
+          id?: string
+          subject?: string | null
+          template_type?: Database["public"]["Enums"]["template_type"]
+          updated_at?: string
+          variant?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "templates_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "growth_manager" | "operator"
+      campaign_status: "draft" | "active" | "paused" | "completed"
+      lead_status:
+        | "DISC"
+        | "QUAL"
+        | "HREV"
+        | "OUTD"
+        | "RPLD"
+        | "DEMO"
+        | "CONV"
+        | "NORSP"
+        | "ARCH"
+      message_status: "queued" | "sent" | "delivered" | "replied" | "failed"
+      platform_type: "instagram" | "tiktok" | "linkedin" | "email" | "whatsapp"
+      template_type: "day1" | "day3" | "day7"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +576,23 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "growth_manager", "operator"],
+      campaign_status: ["draft", "active", "paused", "completed"],
+      lead_status: [
+        "DISC",
+        "QUAL",
+        "HREV",
+        "OUTD",
+        "RPLD",
+        "DEMO",
+        "CONV",
+        "NORSP",
+        "ARCH",
+      ],
+      message_status: ["queued", "sent", "delivered", "replied", "failed"],
+      platform_type: ["instagram", "tiktok", "linkedin", "email", "whatsapp"],
+      template_type: ["day1", "day3", "day7"],
+    },
   },
 } as const
