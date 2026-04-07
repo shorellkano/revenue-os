@@ -45,13 +45,13 @@ export default function Auth() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
+    <div className="min-h-screen flex items-center justify-center p-4" style={{ background: "linear-gradient(135deg, hsl(160 30% 92%) 0%, hsl(150 20% 88%) 50%, hsl(199 30% 90%) 100%)" }}>
       <Card className="w-full max-w-md border-border/50 shadow-xl">
         <CardHeader className="text-center space-y-3">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
             <TrendingUp className="h-7 w-7" />
           </div>
-          <CardTitle className="text-3xl font-bold tracking-tight">RevenueOS</CardTitle>
+          <CardTitle className="text-3xl font-bold tracking-tight">Revenue OS</CardTitle>
           <CardDescription className="text-muted-foreground">
             Multi-brand growth operating system
           </CardDescription>
