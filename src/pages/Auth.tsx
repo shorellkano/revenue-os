@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
+import { Crosshair } from "lucide-react";
 
 export default function Auth() {
   const { signIn, signUp } = useAuth();
@@ -48,17 +49,27 @@ export default function Auth() {
       className="min-h-screen flex flex-col items-center justify-center p-4 gap-8"
       style={{ background: "linear-gradient(160deg, hsl(219 47% 8%) 0%, hsl(217 40% 11%) 50%, hsl(210 35% 9%) 100%)" }}
     >
-      <img
-        src="/opshelm-logo.png"
-        alt="OpsHelm OS"
-        className="h-14 w-auto select-none"
-        draggable={false}
-      />
+      {/* Brand header — mirrors the logo's icon + wordmark style */}
+      <div className="flex flex-col items-center gap-4">
+        <div
+          className="flex h-16 w-16 items-center justify-center rounded-2xl"
+          style={{ background: "hsl(195 68% 45%)" }}
+        >
+          <Crosshair className="h-9 w-9 text-white" strokeWidth={1.5} />
+        </div>
+        <div className="text-center">
+          <h1 className="text-4xl font-bold tracking-tight leading-none">
+            <span className="text-white">Ops</span>
+            <span style={{ color: "hsl(195 68% 65%)" }}>Helm OS</span>
+          </h1>
+          <p className="mt-2 text-sm" style={{ color: "hsl(210 20% 55%)" }}>
+            control your growth engine.
+          </p>
+        </div>
+      </div>
 
       <Card className="w-full max-w-md shadow-2xl border-white/10 bg-white">
-        <CardHeader className="text-center pb-2">
-          <p className="text-sm text-muted-foreground">control your growth engine.</p>
-        </CardHeader>
+        <CardHeader className="pb-2" />
         <CardContent>
           <Tabs defaultValue="signin" className="w-full">
             <TabsList className="grid w-full grid-cols-2 mb-4">
