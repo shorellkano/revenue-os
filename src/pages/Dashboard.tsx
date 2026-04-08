@@ -55,15 +55,15 @@ function ProgressBar({ value, max, warn }: { value: number; max: number; warn?: 
 }
 
 const featureLinks = [
-  { to: "/brands",       icon: Building2,    label: "Brands",        desc: "Manage your brands",       color: "text-blue-400",   bg: "bg-blue-500/10 hover:bg-blue-500/20" },
-  { to: "/campaigns",    icon: Megaphone,    label: "Campaigns",     desc: "Run outreach campaigns",   color: "text-purple-400", bg: "bg-purple-500/10 hover:bg-purple-500/20" },
-  { to: "/leads/import", icon: Upload,       label: "Import Leads",  desc: "Upload a CSV of leads",    color: "text-cyan-400",   bg: "bg-cyan-500/10 hover:bg-cyan-500/20" },
-  { to: "/pipeline",     icon: Kanban,       label: "Pipeline",      desc: "Drag & drop kanban",       color: "text-orange-400", bg: "bg-orange-500/10 hover:bg-orange-500/20" },
-  { to: "/review",       icon: ClipboardCheck, label: "Review Queue", desc: "Approve borderline leads", color: "text-yellow-400", bg: "bg-yellow-500/10 hover:bg-yellow-500/20" },
-  { to: "/templates",    icon: FileText,     label: "Templates",     desc: "Write outreach messages",  color: "text-green-400",  bg: "bg-green-500/10 hover:bg-green-500/20" },
-  { to: "/outreach",     icon: Send,         label: "Outreach",      desc: "Send & schedule messages", color: "text-primary",    bg: "bg-primary/10 hover:bg-primary/20" },
-  { to: "/followups",    icon: CalendarClock, label: "Follow-ups",   desc: "Day 3 & Day 7 sequences",  color: "text-rose-400",   bg: "bg-rose-500/10 hover:bg-rose-500/20" },
-  { to: "/analytics",    icon: BarChart3,    label: "Analytics",     desc: "Track growth metrics",     color: "text-teal-400",   bg: "bg-teal-500/10 hover:bg-teal-500/20" },
+  { to: "/brands",       icon: Building2,     label: "Brands",       iconBg: "bg-blue-600",    iconColor: "text-white" },
+  { to: "/campaigns",    icon: Megaphone,     label: "Campaigns",    iconBg: "bg-purple-600",  iconColor: "text-white" },
+  { to: "/leads/import", icon: Upload,        label: "Add Leads",    iconBg: "bg-cyan-600",    iconColor: "text-white" },
+  { to: "/pipeline",     icon: Kanban,        label: "Pipeline",     iconBg: "bg-orange-500",  iconColor: "text-white" },
+  { to: "/review",       icon: ClipboardCheck,label: "Review Queue", iconBg: "bg-yellow-500",  iconColor: "text-white" },
+  { to: "/templates",    icon: FileText,      label: "Templates",    iconBg: "bg-green-600",   iconColor: "text-white" },
+  { to: "/outreach",     icon: Send,          label: "Outreach",     iconBg: "bg-primary",     iconColor: "text-white" },
+  { to: "/followups",    icon: CalendarClock, label: "Follow-ups",   iconBg: "bg-rose-500",    iconColor: "text-white" },
+  { to: "/analytics",    icon: BarChart3,     label: "Analytics",    iconBg: "bg-teal-600",    iconColor: "text-white" },
 ];
 
 export default function Dashboard() {
@@ -150,9 +150,9 @@ export default function Dashboard() {
               key={f.to}
               data-testid={`btn-feature-${f.label.toLowerCase().replace(/\s+/g, "-")}`}
               onClick={() => navigate(f.to)}
-              className={`flex flex-col items-center gap-2 rounded-xl border border-border/40 p-3 text-center transition-all duration-150 cursor-pointer ${f.bg} hover:border-border hover:shadow-md hover:scale-105 active:scale-95`}
+              className="flex flex-col items-center gap-2 rounded-xl border border-border bg-card p-3 text-center transition-all duration-150 cursor-pointer hover:shadow-lg hover:scale-105 hover:border-primary/50 active:scale-95"
             >
-              <div className={`rounded-lg p-2 bg-background/60 ${f.color}`}>
+              <div className={`rounded-lg p-2.5 ${f.iconBg} ${f.iconColor} shadow-sm`}>
                 <f.icon className="h-5 w-5" />
               </div>
               <span className="text-[11px] font-semibold leading-tight text-foreground">{f.label}</span>
