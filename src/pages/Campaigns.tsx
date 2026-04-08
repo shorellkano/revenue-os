@@ -10,8 +10,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Megaphone, Info, Sparkles, Hash, UserCheck, Copy, ChevronDown, ChevronUp } from "lucide-react";
-import { generateICP, icpToIcpDefinitionText } from "@/lib/icpEngine";
+import { Plus, Megaphone, Info, Sparkles, Hash, UserCheck, Copy, ChevronDown, ChevronUp, Globe, PenLine, Loader2, AlertCircle } from "lucide-react";
+import { generateICP, generateICPFromWebsite, icpToIcpDefinitionText } from "@/lib/icpEngine";
 import type { Tables, Enums } from "@/integrations/supabase/types";
 import type { ICPSuggestion } from "@/lib/icpEngine";
 
@@ -68,8 +68,12 @@ export default function Campaigns() {
 
   // ICP Assistant state
   const [icpOpen, setIcpOpen] = useState(false);
+  const [icpMode, setIcpMode] = useState<"url" | "manual">("url");
+  const [websiteUrl, setWebsiteUrl] = useState("");
   const [productDesc, setProductDesc] = useState("");
   const [icpResult, setIcpResult] = useState<ICPSuggestion | null>(null);
+  const [icpLoading, setIcpLoading] = useState(false);
+  const [icpError, setIcpError] = useState<string | null>(null);
   const [copiedSection, setCopiedSection] = useState<string | null>(null);
 
   const fetchData = async () => {
@@ -126,6 +130,34 @@ export default function Campaigns() {
     navigator.clipboard.writeText(text);
     setCopiedSection(key);
     setTimeout(() => setCopiedSection(null), 2000);
+  }
+
+  async function scanWebsite() {
+    if (!websiteUrl.trim()) { toast({ title: "Enter a website URL first", variant: "destructive" }); return; }
+    setIcpLoading(true);
+    setIcpError(null);
+    setIcpResult(null);
+    try {
+      const res = await fetch("/api/scrape-website", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: websiteUrl.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not read website");
+      setIcpResult(generateICPFromWebsite(data));
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Unknown error";
+      setIcpError(msg);
+    } finally {
+      setIcpLoading(false);
+    }
+  }
+
+  function runManualICP() {
+    if (!productDesc.trim()) { toast({ title: "Describe your product first", variant: "destructive" }); return; }
+    setIcpError(null);
+    setIcpResult(generateICP(productDesc));
   }
 
   return (
@@ -252,25 +284,62 @@ export default function Campaigns() {
 
         {icpOpen && (
           <CardContent className="space-y-4 pt-0">
-            <div className="flex gap-3">
-              <Textarea
-                placeholder={`e.g. "We turn Instagram pages into shoppable stores in 3 minutes. No website needed — customers just tap and buy directly from the feed."`}
-                value={productDesc}
-                onChange={(e) => setProductDesc(e.target.value)}
-                rows={3}
-                className="flex-1"
-              />
-              <Button
-                onClick={() => {
-                  if (!productDesc.trim()) { toast({ title: "Describe your product first", variant: "destructive" }); return; }
-                  setIcpResult(generateICP(productDesc));
-                }}
-                className="shrink-0 self-start"
+            {/* Mode toggle tabs */}
+            <div className="flex rounded-lg border border-border overflow-hidden text-sm">
+              <button
+                onClick={() => { setIcpMode("url"); setIcpResult(null); setIcpError(null); }}
+                className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 transition-colors font-medium ${icpMode === "url" ? "bg-primary text-primary-foreground" : "bg-muted/40 text-muted-foreground hover:bg-muted"}`}
               >
-                <Sparkles className="h-4 w-4 mr-2" />
-                Suggest ICP
-              </Button>
+                <Globe className="h-3.5 w-3.5" /> Scan a Website
+              </button>
+              <button
+                onClick={() => { setIcpMode("manual"); setIcpResult(null); setIcpError(null); }}
+                className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 transition-colors font-medium ${icpMode === "manual" ? "bg-primary text-primary-foreground" : "bg-muted/40 text-muted-foreground hover:bg-muted"}`}
+              >
+                <PenLine className="h-3.5 w-3.5" /> Describe the Product
+              </button>
             </div>
+
+            {icpMode === "url" ? (
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">
+                  Paste your brand's website URL. We'll read the page silently — extracting your headline, USP, and language — to build a far more targeted ICP than guessing.
+                </p>
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="https://yourbrand.com"
+                    value={websiteUrl}
+                    onChange={(e) => setWebsiteUrl(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && scanWebsite()}
+                    className="flex-1"
+                  />
+                  <Button onClick={scanWebsite} disabled={icpLoading} className="shrink-0">
+                    {icpLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Globe className="h-4 w-4 mr-2" />}
+                    {icpLoading ? "Scanning…" : "Scan Website"}
+                  </Button>
+                </div>
+                {icpError && (
+                  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+                    <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+                    <span>{icpError}. Try the "Describe the Product" tab instead.</span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex gap-3">
+                <Textarea
+                  placeholder={`e.g. "We turn Instagram pages into shoppable stores in 3 minutes. No website needed — customers just tap and buy directly from the feed."`}
+                  value={productDesc}
+                  onChange={(e) => setProductDesc(e.target.value)}
+                  rows={3}
+                  className="flex-1"
+                />
+                <Button onClick={runManualICP} className="shrink-0 self-start">
+                  <Sparkles className="h-4 w-4 mr-2" />
+                  Suggest ICP
+                </Button>
+              </div>
+            )}
 
             {icpResult && (
               <div className="space-y-4 pt-2">

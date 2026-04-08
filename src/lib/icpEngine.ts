@@ -390,22 +390,104 @@ const PATTERNS: Array<{
   },
 ];
 
-// ── Main function ────────────────────────────────────────────────────────────
+// ── Types for website scraping ───────────────────────────────────────────────
 
-export function generateICP(productDescription: string): ICPSuggestion {
-  const lower = productDescription.toLowerCase();
+export interface ScrapedWebsiteData {
+  title: string;
+  description: string;
+  keywords: string;
+  ogTitle: string;
+  headings: string[];
+  paras: string[];
+  fullText: string;
+}
 
-  // Score each pattern
+// ── Tone & personality extraction ────────────────────────────────────────────
+
+const TONE_SIGNALS: Record<string, string[]> = {
+  premium:    ["premium", "luxury", "exclusive", "high-end", "bespoke", "curated"],
+  affordable: ["affordable", "free", "cheap", "low-cost", "budget", "save money"],
+  fast:       ["fast", "quick", "instant", "3 minutes", "in seconds", "immediately", "no-wait"],
+  simple:     ["simple", "easy", "no-code", "no website", "no setup", "just tap", "just click"],
+  powerful:   ["powerful", "enterprise", "advanced", "professional", "scalable", "robust"],
+  community:  ["community", "together", "culture", "family", "tribe", "movement"],
+};
+
+function detectTone(text: string): string[] {
+  const lower = text.toLowerCase();
+  return Object.entries(TONE_SIGNALS)
+    .filter(([, words]) => words.some((w) => lower.includes(w)))
+    .map(([tone]) => tone);
+}
+
+function extractBrandName(scraped: ScrapedWebsiteData): string {
+  const title = scraped.ogTitle || scraped.title || "";
+  // Title often has "Brand Name - tagline" or "Brand Name | tagline"
+  return title.split(/[-|–—]/)[0].trim() || "this brand";
+}
+
+function extractUSP(scraped: ScrapedWebsiteData): string {
+  // Best USP candidates: meta description > first h1 > og:title
+  if (scraped.description && scraped.description.length > 20) return scraped.description;
+  if (scraped.headings.length > 0) return scraped.headings[0];
+  return scraped.ogTitle || scraped.title || "";
+}
+
+// ── Core scoring function (shared between text + website) ────────────────────
+
+function scoreAndMatch(lower: string): ICPSuggestion {
   const scored = PATTERNS.slice(0, -1).map((p) => ({
     icp: p.icp,
     score: p.keywords.filter((kw) => lower.includes(kw)).length,
   }));
-
-  // Pick the best match
   const best = scored.reduce((a, b) => (b.score > a.score ? b : a), scored[0]);
-
-  // Return best match if score >= 1, otherwise return generic
   return best.score >= 1 ? best.icp : PATTERNS[PATTERNS.length - 1].icp;
+}
+
+// ── Main functions ────────────────────────────────────────────────────────────
+
+export function generateICP(productDescription: string): ICPSuggestion {
+  return scoreAndMatch(productDescription.toLowerCase());
+}
+
+export function generateICPFromWebsite(scraped: ScrapedWebsiteData): ICPSuggestion {
+  const lower = scraped.fullText.toLowerCase();
+  const base   = scoreAndMatch(lower);
+  const tones  = detectTone(scraped.fullText);
+  const brand  = extractBrandName(scraped);
+  const usp    = extractUSP(scraped);
+
+  // Build a brand-aware audience line
+  const toneDesc = tones.length
+    ? `The brand positions itself as ${tones.join(" and ")}.`
+    : "";
+
+  const audience = usp
+    ? `${base.audience} — specifically people who would respond to: "${usp.slice(0, 120)}${usp.length > 120 ? "…" : ""}". ${toneDesc}`
+    : base.audience;
+
+  // Personalise the daily search tip with the brand name
+  const dailySearchTip = base.dailySearchTip.replace(
+    /OpsHelm/g,
+    brand !== "this brand" ? brand : "OpsHelm"
+  );
+
+  // Extract any niche keyword phrases from headings to add as extra hashtags
+  const headingWords = scraped.headings
+    .flatMap((h) => h.toLowerCase().split(/\s+/))
+    .filter((w) => w.length > 5 && !/^(your|their|with|from|that|this|have|will|when|what|into|about|our|the|and|for|are|not|can|how|you|more|all|any|been|also|has|its|was|who|each|them|they|some|than)$/.test(w));
+
+  const uniqueHeadingWords = [...new Set(headingWords)].slice(0, 3);
+  const extraHashtags = uniqueHeadingWords.map((w) => `#${w.replace(/[^a-z0-9]/g, "")}`).filter((h) => h.length > 2);
+
+  const hashtags = [...new Set([...extraHashtags, ...base.hashtags])].slice(0, 12);
+
+  return {
+    ...base,
+    audience,
+    hashtags,
+    dailySearchTip,
+  };
 }
 
 export function icpToIcpDefinitionText(icp: ICPSuggestion): string {

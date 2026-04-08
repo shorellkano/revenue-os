@@ -204,6 +204,84 @@ setInterval(async () => {
   schedulerBusy = false;
 }, 60_000);
 
+// ── POST /api/scrape-website  (extract brand text from a URL) ────────────────
+app.post("/api/scrape-website", async (req, res) => {
+  const { url } = req.body || {};
+  if (!url || typeof url !== "string") return res.status(400).json({ error: "url required" });
+
+  // Normalise URL
+  let target = url.trim();
+  if (!/^https?:\/\//i.test(target)) target = "https://" + target;
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12_000);
+
+    const response = await fetch(target, {
+      signal: controller.signal,
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; OpshelmBot/1.0; +https://opshelmos.com)",
+        "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+      },
+      redirect: "follow",
+    });
+    clearTimeout(timeout);
+
+    if (!response.ok) return res.status(502).json({ error: `Site returned ${response.status}` });
+
+    const contentType = response.headers.get("content-type") || "";
+    if (!contentType.includes("text/html")) return res.status(422).json({ error: "URL does not return an HTML page" });
+
+    const html = await response.text();
+
+    // ── Extract signals ──────────────────────────────────────────────────────
+    const clean = (s) => s ? s.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "";
+    const findMeta  = (name) => {
+      const m = html.match(new RegExp(`<meta[^>]+name=["']${name}["'][^>]+content=["']([^"']+)["']`, "i"))
+                || html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+name=["']${name}["']`, "i"));
+      return m ? clean(m[1]) : "";
+    };
+    const findOG = (prop) => {
+      const m = html.match(new RegExp(`<meta[^>]+property=["']og:${prop}["'][^>]+content=["']([^"']+)["']`, "i"))
+               || html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:${prop}["']`, "i"));
+      return m ? clean(m[1]) : "";
+    };
+
+    const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+    const title = titleMatch ? clean(titleMatch[1]) : "";
+
+    const description = findMeta("description") || findOG("description") || "";
+    const keywords    = findMeta("keywords") || "";
+    const ogTitle     = findOG("title") || "";
+
+    // Pull all headings h1–h3
+    const headingMatches = [...html.matchAll(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi)];
+    const headings = headingMatches.map((m) => clean(m[1])).filter(Boolean).slice(0, 15);
+
+    // Pull first 10 paragraphs of meaningful text
+    const paraMatches = [...html.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)];
+    const paras = paraMatches
+      .map((m) => clean(m[1]))
+      .filter((p) => p.length > 40)
+      .slice(0, 10);
+
+    res.json({
+      title,
+      description,
+      keywords,
+      ogTitle,
+      headings,
+      paras,
+      // Composite text for ICP engine
+      fullText: [title, ogTitle, description, keywords, ...headings, ...paras].join(" "),
+    });
+  } catch (err) {
+    if (err.name === "AbortError") return res.status(504).json({ error: "Request timed out — the site took too long to respond." });
+    console.error("[scrape-website]", err.message);
+    res.status(500).json({ error: err.message || "Could not fetch website" });
+  }
+});
+
 // ── Static files + SPA catch-all ─────────────────────────────────────────────
 app.use(express.static(DIST));
 app.get(/(.*)/, (req, res) => {
