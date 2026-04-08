@@ -140,28 +140,28 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex flex-1 flex-col overflow-hidden">
-        {/* Mobile header */}
-        <header className="flex h-14 items-center gap-3 border-b bg-card px-4 md:hidden">
-          <Button variant="ghost" size="icon" onClick={() => setSidebarOpen(true)}>
+        {/* Top bar — always visible on all screen sizes */}
+        <header className="flex h-14 items-center gap-3 border-b bg-card px-4">
+          {/* Hamburger — only needed on mobile since desktop has a permanent sidebar */}
+          <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setSidebarOpen(true)}>
             <Menu className="h-5 w-5" />
           </Button>
-          <Link to="/">
+
+          {/* Mobile: show logo. Desktop: show back link when not on home */}
+          <Link to="/" className="md:hidden">
             <img src="/opshelm-logo.png" alt="OpsHelm OS" className="h-7 w-auto" draggable={false} />
           </Link>
-        </header>
 
-        {/* Back to Dashboard bar — shows on every page except home */}
-        {!isHome && (
-          <div className="border-b bg-muted/40 px-6 py-2 hidden md:flex items-center">
+          {!isHome && (
             <Link
               to="/"
-              className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+              className="flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors"
             >
               <ChevronLeft className="h-4 w-4" />
-              Back to Dashboard
+              Dashboard
             </Link>
-          </div>
-        )}
+          )}
+        </header>
 
         <main className="flex-1 overflow-y-auto p-6">{children}</main>
       </div>
