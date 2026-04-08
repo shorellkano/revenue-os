@@ -344,9 +344,9 @@ export default function LeadImport() {
             />
           </div>
           <div className="space-y-2">
-            <Label>Notes / Bio <span className="text-muted-foreground text-xs">(paste their profile bio or anything useful — improves scoring)</span></Label>
+            <Label>What caught your eye? <span className="text-muted-foreground text-xs">(becomes <code className="text-xs bg-muted px-1 rounded">&#123;&#123;product_signal&#125;&#125;</code> in your DMs — paste their bio or a note about their content)</span></Label>
             <Textarea
-              placeholder={`e.g. "Founder of handmade candle brand, DM to order, link in bio, 12k followers, posts daily content about running a small business"`}
+              placeholder={`e.g. "love your handmade candle reels" or "saw your food content, perfect for our creator tools"`}
               value={qaNotes}
               onChange={(e) => setQaNotes(e.target.value)}
               rows={3}

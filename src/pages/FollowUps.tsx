@@ -30,16 +30,18 @@ interface FollowUpItem {
   template: Template | null;
 }
 
-function resolveTokens(text: string, lead: Lead, campaign: Campaign, brand: Brand): string {
+function resolveTokens(text: string, lead: Lead, campaign: Campaign, brand: Brand, senderName?: string): string {
   const firstName = lead.full_name ? lead.full_name.split(" ")[0] : "@" + lead.handle;
   const signupLink = `https://app.${brand.name.toLowerCase().replace(/\s+/g, "")}.com/signup?ref=${campaign.id.slice(0, 8)}`;
+  const productSignal = lead.notes?.trim() || "[your recent work]";
+  const resolvedSender = senderName || "The Team";
   return text
     .replace(/\{\{first_name\}\}/gi, firstName)
     .replace(/\{\{platform\}\}/gi, campaign.platform)
-    .replace(/\{\{product_signal\}\}/gi, "[your recent work]")
+    .replace(/\{\{product_signal\}\}/gi, productSignal)
     .replace(/\{\{brand_name\}\}/gi, brand.name)
     .replace(/\{\{signup_link\}\}/gi, signupLink)
-    .replace(/\{\{sender_name\}\}/gi, "The Team");
+    .replace(/\{\{sender_name\}\}/gi, resolvedSender);
 }
 
 function daysOverdue(scheduledFor: string, today: string): number {
@@ -55,6 +57,7 @@ const TYPE_LABELS: Record<string, string> = {
 export default function FollowUps() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const senderName = (user?.user_metadata?.full_name as string) || user?.email?.split("@")[0] || "The Team";
 
   const [items, setItems] = useState<FollowUpItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -151,9 +154,9 @@ export default function FollowUps() {
 
   async function handleSendEmail(item: FollowUpItem) {
     if (!item.template) return;
-    const message = resolveTokens(item.template.body, item.lead, item.campaign, item.brand);
+    const message = resolveTokens(item.template.body, item.lead, item.campaign, item.brand, senderName);
     const subject = item.template.subject
-      ? resolveTokens(item.template.subject, item.lead, item.campaign, item.brand)
+      ? resolveTokens(item.template.subject, item.lead, item.campaign, item.brand, senderName)
       : `Following up, ${item.lead.full_name?.split(" ")[0] || item.lead.handle}`;
 
     setActionLoading((prev) => ({ ...prev, [item.schedule.id]: true }));
@@ -289,10 +292,10 @@ export default function FollowUps() {
                   {list.map((item) => {
                     const isEmail = item.campaign.platform === "email";
                     const message = item.template
-                      ? resolveTokens(item.template.body, item.lead, item.campaign, item.brand)
+                      ? resolveTokens(item.template.body, item.lead, item.campaign, item.brand, senderName)
                       : null;
                     const subject = item.template?.subject
-                      ? resolveTokens(item.template.subject, item.lead, item.campaign, item.brand)
+                      ? resolveTokens(item.template.subject, item.lead, item.campaign, item.brand, senderName)
                       : null;
                     const overdueDays = daysOverdue(item.schedule.scheduled_for, today);
                     const isBusy = actionLoading[item.schedule.id];
@@ -410,7 +413,7 @@ export default function FollowUps() {
                               </div>
                               {item.template?.cta && (
                                 <p className="text-xs text-primary font-medium">
-                                  CTA: {resolveTokens(item.template.cta, item.lead, item.campaign, item.brand)}
+                                  CTA: {resolveTokens(item.template.cta, item.lead, item.campaign, item.brand, senderName)}
                                 </p>
                               )}
                             </>

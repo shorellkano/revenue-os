@@ -21,18 +21,20 @@ type Template = Tables<"templates">;
 type Campaign = Tables<"campaigns">;
 type Brand = Tables<"brands">;
 
-function resolveTokens(text: string, lead: Lead, campaign: Campaign, brand: Brand): string {
+function resolveTokens(text: string, lead: Lead, campaign: Campaign, brand: Brand, senderName?: string): string {
   const firstName = lead.full_name
     ? lead.full_name.split(" ")[0]
     : lead.handle ? "@" + lead.handle : "there";
   const signupLink = `https://app.${brand.name.toLowerCase().replace(/\s+/g, "")}.com/signup?ref=${campaign.id.slice(0, 8)}`;
+  const productSignal = lead.notes?.trim() || "[your recent work]";
+  const resolvedSender = senderName || "The Team";
   return text
     .replace(/\{\{first_name\}\}/gi, firstName)
     .replace(/\{\{platform\}\}/gi, campaign.platform)
-    .replace(/\{\{product_signal\}\}/gi, "[your recent work]")
+    .replace(/\{\{product_signal\}\}/gi, productSignal)
     .replace(/\{\{brand_name\}\}/gi, brand.name)
     .replace(/\{\{signup_link\}\}/gi, signupLink)
-    .replace(/\{\{sender_name\}\}/gi, "The Team");
+    .replace(/\{\{sender_name\}\}/gi, resolvedSender);
 }
 
 function platformProfileUrl(platform: string, handle: string): string | null {
@@ -114,6 +116,7 @@ function buildScheduleSlots() {
 export default function Outreach() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const senderName = (user?.user_metadata?.full_name as string) || user?.email?.split("@")[0] || "The Team";
 
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [brands, setBrands] = useState<Record<string, Brand>>({});
@@ -219,9 +222,9 @@ export default function Outreach() {
     if (!selectedTemplate) return;
     const campaign = campaigns.find((c) => c.id === selectedCampaign)!;
     const brand = brands[campaign.brand_id]!;
-    const body = resolveTokens(selectedTemplate.body, lead, campaign, brand);
+    const body = resolveTokens(selectedTemplate.body, lead, campaign, brand, senderName);
     const subject = selectedTemplate.subject
-      ? resolveTokens(selectedTemplate.subject, lead, campaign, brand)
+      ? resolveTokens(selectedTemplate.subject, lead, campaign, brand, senderName)
       : `Quick question, ${lead.full_name?.split(" ")[0] || lead.handle}`;
     setActionLoading((prev) => ({ ...prev, [lead.id]: true }));
     try {
@@ -244,9 +247,9 @@ export default function Outreach() {
   function buildEmailPayload(lead: Lead) {
     const campaign = campaigns.find((c) => c.id === selectedCampaign)!;
     const brand = brands[campaign.brand_id]!;
-    const body = resolveTokens(selectedTemplate!.body, lead, campaign, brand);
+    const body = resolveTokens(selectedTemplate!.body, lead, campaign, brand, senderName);
     const subject = selectedTemplate!.subject
-      ? resolveTokens(selectedTemplate!.subject, lead, campaign, brand)
+      ? resolveTokens(selectedTemplate!.subject, lead, campaign, brand, senderName)
       : `Quick question, ${lead.full_name?.split(" ")[0] || lead.handle}`;
     return { to: lead.handle!, subject, body, leadId: lead.id, templateId: selectedTemplate!.id, campaignId: selectedCampaign, userId: user?.id };
   }
@@ -529,9 +532,9 @@ export default function Outreach() {
         <div className="space-y-3">
           {leads.map((lead) => {
             if (!campaign || !brand || !selectedTemplate) return null;
-            const message = resolveTokens(selectedTemplate.body, lead, campaign, brand);
+            const message = resolveTokens(selectedTemplate.body, lead, campaign, brand, senderName);
             const subject = selectedTemplate.subject
-              ? resolveTokens(selectedTemplate.subject, lead, campaign, brand)
+              ? resolveTokens(selectedTemplate.subject, lead, campaign, brand, senderName)
               : null;
             const isBusy = actionLoading[lead.id];
             const isCopied = copiedId === lead.id;
@@ -636,7 +639,7 @@ export default function Outreach() {
 
                       {selectedTemplate.cta && (
                         <p className="text-xs text-primary font-medium mt-1">
-                          CTA: {resolveTokens(selectedTemplate.cta, lead, campaign, brand)}
+                          CTA: {resolveTokens(selectedTemplate.cta, lead, campaign, brand, senderName)}
                         </p>
                       )}
                     </div>
