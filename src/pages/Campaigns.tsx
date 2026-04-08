@@ -42,16 +42,16 @@ const statusColors: Record<Enums<"campaign_status">, string> = {
 // Platform defaults — match what ToS and safe practice allows
 const defaultLimits: Record<string, number> = {
   instagram: 50,
-  tiktok: 20,
-  linkedin: 100,
+  tiktok: 30,
+  linkedin: 30,
   email: 500,
   whatsapp: 250,
 };
 
 const platformNotes: Record<string, string> = {
   instagram: "Safe limit: 50 DMs/account/day. Use one campaign per Instagram account.",
-  tiktok: "Safe limit: 20 DMs/account/day. Use one campaign per TikTok account.",
-  linkedin: "100 connection requests/day limit.",
+  tiktok: "Safe limit: 30 DMs/account/day. Use one campaign per TikTok account.",
+  linkedin: "Safe limit: 30 connection requests/day. Use one campaign per LinkedIn account.",
   email: "Resend handles sending. No manual action needed.",
   whatsapp: "Via WhatsApp Business — templated messages only.",
 };
