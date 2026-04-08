@@ -12,7 +12,6 @@ import {
   LogOut,
   Menu,
   X,
-  TrendingUp,
   FileText,
   Send,
   CalendarClock,
@@ -49,15 +48,12 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >
-        <div className="flex h-16 items-center gap-3 px-6 border-b border-sidebar-border">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
-            <TrendingUp className="h-5 w-5" />
-          </div>
-          <span className="text-lg font-bold tracking-tight">Revenue OS</span>
+        <div className="flex h-16 items-center px-5 border-b border-sidebar-border gap-2">
+          <img src="/opshelm-logo.png" alt="OpsHelm OS" className="h-8 w-auto flex-1 min-w-0 object-left object-contain" draggable={false} />
           <Button
             variant="ghost"
             size="icon"
-            className="ml-auto md:hidden text-sidebar-foreground hover:bg-sidebar-accent"
+            className="ml-auto md:hidden text-sidebar-foreground hover:bg-sidebar-accent shrink-0"
             onClick={() => setSidebarOpen(false)}
           >
             <X className="h-5 w-5" />
@@ -112,10 +108,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           <Button variant="ghost" size="icon" onClick={() => setSidebarOpen(true)}>
             <Menu className="h-5 w-5" />
           </Button>
-          <div className="flex items-center gap-2">
-            <TrendingUp className="h-5 w-5 text-primary" />
-            <span className="font-bold">Revenue OS</span>
-          </div>
+          <img src="/opshelm-logo.png" alt="OpsHelm OS" className="h-7 w-auto" draggable={false} />
         </header>
         <main className="flex-1 overflow-y-auto p-6">{children}</main>
       </div>

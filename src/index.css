@@ -6,86 +6,89 @@
 
 @layer base {
   :root {
-    --background: 150 5% 96%;
-    --foreground: 160 10% 8%;
+    /* OpsHelm OS — navy + cyan brand palette */
+    --background: 214 32% 97%;
+    --foreground: 219 40% 12%;
 
     --card: 0 0% 100%;
-    --card-foreground: 160 10% 8%;
+    --card-foreground: 219 40% 12%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 160 10% 8%;
+    --popover-foreground: 219 40% 12%;
 
-    --primary: 160 84% 39%;
+    /* Primary: brand cyan from logo */
+    --primary: 195 68% 42%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 150 8% 91%;
-    --secondary-foreground: 160 10% 8%;
+    --secondary: 214 20% 92%;
+    --secondary-foreground: 219 40% 12%;
 
-    --muted: 150 8% 91%;
-    --muted-foreground: 150 5% 44%;
+    --muted: 214 20% 92%;
+    --muted-foreground: 214 15% 46%;
 
-    --accent: 199 89% 48%;
+    --accent: 195 68% 42%;
     --accent-foreground: 0 0% 100%;
 
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 150 8% 86%;
-    --input: 150 8% 86%;
-    --ring: 160 84% 39%;
+    --border: 214 20% 88%;
+    --input: 214 20% 88%;
+    --ring: 195 68% 42%;
 
     --radius: 0.75rem;
 
-    --sidebar-background: 160 15% 8%;
-    --sidebar-foreground: 150 10% 90%;
-    --sidebar-primary: 160 84% 44%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 160 12% 15%;
-    --sidebar-accent-foreground: 150 10% 90%;
-    --sidebar-border: 160 12% 15%;
-    --sidebar-ring: 160 84% 39%;
+    /* Sidebar: dark navy matching logo background */
+    --sidebar-background: 219 47% 9%;
+    --sidebar-foreground: 210 25% 88%;
+    --sidebar-primary: 195 68% 58%;
+    --sidebar-primary-foreground: 219 47% 9%;
+    --sidebar-accent: 217 35% 15%;
+    --sidebar-accent-foreground: 210 25% 92%;
+    --sidebar-border: 217 30% 14%;
+    --sidebar-ring: 195 68% 58%;
 
     --success: 142 71% 45%;
     --success-foreground: 0 0% 100%;
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 100%;
-    --info: 199 89% 48%;
+    --info: 195 68% 42%;
     --info-foreground: 0 0% 100%;
   }
 
   .dark {
-    --background: 160 15% 5%;
-    --foreground: 150 10% 93%;
-    --card: 160 14% 9%;
-    --card-foreground: 150 10% 93%;
-    --popover: 160 14% 9%;
-    --popover-foreground: 150 10% 93%;
-    --primary: 160 84% 44%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 160 12% 15%;
-    --secondary-foreground: 150 10% 93%;
-    --muted: 160 12% 15%;
-    --muted-foreground: 150 5% 50%;
-    --accent: 199 89% 48%;
-    --accent-foreground: 0 0% 100%;
+    --background: 219 40% 8%;
+    --foreground: 210 25% 93%;
+    --card: 219 35% 11%;
+    --card-foreground: 210 25% 93%;
+    --popover: 219 35% 11%;
+    --popover-foreground: 210 25% 93%;
+    --primary: 195 68% 58%;
+    --primary-foreground: 219 47% 9%;
+    --secondary: 217 30% 16%;
+    --secondary-foreground: 210 25% 93%;
+    --muted: 217 30% 16%;
+    --muted-foreground: 214 15% 52%;
+    --accent: 195 68% 58%;
+    --accent-foreground: 219 47% 9%;
     --destructive: 0 62% 30%;
     --destructive-foreground: 0 0% 100%;
-    --border: 160 12% 15%;
-    --input: 160 12% 15%;
-    --ring: 160 84% 44%;
-    --sidebar-background: 160 18% 4%;
-    --sidebar-foreground: 150 10% 93%;
-    --sidebar-primary: 160 84% 44%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 160 14% 10%;
-    --sidebar-accent-foreground: 150 10% 93%;
-    --sidebar-border: 160 14% 10%;
-    --sidebar-ring: 160 84% 44%;
+    --border: 217 30% 16%;
+    --input: 217 30% 16%;
+    --ring: 195 68% 58%;
+    --sidebar-background: 219 47% 7%;
+    --sidebar-foreground: 210 25% 90%;
+    --sidebar-primary: 195 68% 58%;
+    --sidebar-primary-foreground: 219 47% 9%;
+    --sidebar-accent: 217 35% 13%;
+    --sidebar-accent-foreground: 210 25% 92%;
+    --sidebar-border: 217 30% 12%;
+    --sidebar-ring: 195 68% 58%;
     --success: 142 71% 45%;
     --success-foreground: 0 0% 100%;
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 100%;
-    --info: 199 89% 48%;
+    --info: 195 68% 58%;
     --info-foreground: 0 0% 100%;
   }
 }

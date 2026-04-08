@@ -3,10 +3,9 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
-import { TrendingUp } from "lucide-react";
 
 export default function Auth() {
   const { signIn, signUp } = useAuth();
@@ -45,40 +44,44 @@ export default function Auth() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4" style={{ background: "linear-gradient(135deg, hsl(160 30% 92%) 0%, hsl(150 20% 88%) 50%, hsl(199 30% 90%) 100%)" }}>
-      <Card className="w-full max-w-md border-border/50 shadow-xl">
-        <CardHeader className="text-center space-y-3">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-            <TrendingUp className="h-7 w-7" />
-          </div>
-          <CardTitle className="text-3xl font-bold tracking-tight">Revenue OS</CardTitle>
-          <CardDescription className="text-muted-foreground">
-            Multi-brand growth operating system
-          </CardDescription>
+    <div
+      className="min-h-screen flex flex-col items-center justify-center p-4 gap-8"
+      style={{ background: "linear-gradient(160deg, hsl(219 47% 8%) 0%, hsl(217 40% 11%) 50%, hsl(210 35% 9%) 100%)" }}
+    >
+      <img
+        src="/opshelm-logo.png"
+        alt="OpsHelm OS"
+        className="h-14 w-auto select-none"
+        draggable={false}
+      />
+
+      <Card className="w-full max-w-md shadow-2xl border-white/10 bg-white">
+        <CardHeader className="text-center pb-2">
+          <p className="text-sm text-muted-foreground">control your growth engine.</p>
         </CardHeader>
         <CardContent>
           <Tabs defaultValue="signin" className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
+            <TabsList className="grid w-full grid-cols-2 mb-4">
               <TabsTrigger value="signin">Sign In</TabsTrigger>
               <TabsTrigger value="signup">Sign Up</TabsTrigger>
             </TabsList>
             <TabsContent value="signin">
-              <form onSubmit={handleSignIn} className="space-y-4 pt-4">
+              <form onSubmit={handleSignIn} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="signin-email">Email</Label>
-                  <Input id="signin-email" name="email" type="email" required placeholder="you@company.com" />
+                  <Input id="signin-email" name="email" type="email" required placeholder="you@company.com" data-testid="input-email" />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="signin-password">Password</Label>
-                  <Input id="signin-password" name="password" type="password" required placeholder="••••••••" />
+                  <Input id="signin-password" name="password" type="password" required placeholder="••••••••" data-testid="input-password" />
                 </div>
-                <Button type="submit" className="w-full" disabled={loading}>
-                  {loading ? "Signing in..." : "Sign In"}
+                <Button type="submit" className="w-full" disabled={loading} data-testid="button-submit">
+                  {loading ? "Signing in…" : "Sign In"}
                 </Button>
               </form>
             </TabsContent>
             <TabsContent value="signup">
-              <form onSubmit={handleSignUp} className="space-y-4 pt-4">
+              <form onSubmit={handleSignUp} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="signup-name">Full Name</Label>
                   <Input id="signup-name" name="fullName" required placeholder="Your full name" />
@@ -92,7 +95,7 @@ export default function Auth() {
                   <Input id="signup-password" name="password" type="password" required minLength={6} placeholder="Min 6 characters" />
                 </div>
                 <Button type="submit" className="w-full" disabled={loading}>
-                  {loading ? "Creating account..." : "Create Account"}
+                  {loading ? "Creating account…" : "Create Account"}
                 </Button>
               </form>
             </TabsContent>
