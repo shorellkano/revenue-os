@@ -1,6 +1,6 @@
 import { ReactNode, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { NavLink } from "react-router-dom";
+import { NavLink, Link, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
   LayoutDashboard,
@@ -16,25 +16,28 @@ import {
   Send,
   CalendarClock,
   BarChart3,
+  ChevronLeft,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { to: "/", icon: LayoutDashboard, label: "Dashboard" },
-  { to: "/brands", icon: Building2, label: "Brands" },
-  { to: "/campaigns", icon: Megaphone, label: "Campaigns" },
-  { to: "/leads/import", icon: Upload, label: "Import Leads" },
-  { to: "/review", icon: ClipboardCheck, label: "Review Queue" },
-  { to: "/templates", icon: FileText, label: "Templates" },
-  { to: "/outreach", icon: Send, label: "Outreach" },
-  { to: "/followups", icon: CalendarClock, label: "Follow-ups" },
-  { to: "/pipeline", icon: Kanban, label: "Pipeline" },
-  { to: "/analytics", icon: BarChart3, label: "Analytics" },
+  { to: "/",             icon: LayoutDashboard, label: "Dashboard" },
+  { to: "/brands",       icon: Building2,       label: "Brands" },
+  { to: "/campaigns",    icon: Megaphone,       label: "Campaigns" },
+  { to: "/leads/import", icon: Upload,          label: "Add Leads" },
+  { to: "/review",       icon: ClipboardCheck,  label: "Review Queue" },
+  { to: "/templates",    icon: FileText,        label: "Templates" },
+  { to: "/outreach",     icon: Send,            label: "Outreach" },
+  { to: "/followups",    icon: CalendarClock,   label: "Follow-ups" },
+  { to: "/pipeline",     icon: Kanban,          label: "Pipeline" },
+  { to: "/analytics",    icon: BarChart3,       label: "Analytics" },
 ];
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const { signOut, user } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const location = useLocation();
+  const isHome = location.pathname === "/";
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -44,23 +47,37 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-sidebar-background text-sidebar-foreground transition-transform duration-200 md:static md:translate-x-0",
+          "fixed inset-y-0 left-0 z-50 flex w-60 flex-col transition-transform duration-200 md:static md:translate-x-0",
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         )}
+        style={{ background: "hsl(219 47% 9%)" }}
       >
-        <div className="flex h-16 items-center px-5 border-b border-sidebar-border gap-2">
-          <img src="/opshelm-logo.png" alt="OpsHelm OS" className="h-8 w-auto flex-1 min-w-0 object-left object-contain" draggable={false} />
+        {/* Logo — always links home */}
+        <Link
+          to="/"
+          onClick={() => setSidebarOpen(false)}
+          className="flex h-16 items-center px-5 border-b gap-2 hover:opacity-90 transition-opacity"
+          style={{ borderColor: "hsl(217 30% 14%)" }}
+        >
+          <img
+            src="/opshelm-logo.png"
+            alt="OpsHelm OS"
+            className="h-8 w-auto flex-1 min-w-0 object-left object-contain"
+            draggable={false}
+          />
           <Button
             variant="ghost"
             size="icon"
-            className="ml-auto md:hidden text-sidebar-foreground hover:bg-sidebar-accent shrink-0"
-            onClick={() => setSidebarOpen(false)}
+            className="ml-auto md:hidden shrink-0"
+            style={{ color: "rgba(255,255,255,0.8)" }}
+            onClick={(e) => { e.preventDefault(); setSidebarOpen(false); }}
           >
             <X className="h-5 w-5" />
           </Button>
-        </div>
+        </Link>
 
-        <nav className="flex-1 space-y-1 px-3 py-4">
+        {/* Nav items */}
+        <nav className="flex-1 space-y-0.5 px-3 py-4 overflow-y-auto">
           {navItems.map((item) => (
             <NavLink
               key={item.to}
@@ -69,33 +86,52 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) =>
                 cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150",
+                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-all duration-150",
                   isActive
-                    ? "bg-sidebar-accent text-sidebar-primary shadow-sm"
-                    : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary hover:translate-x-0.5"
+                    ? "text-white"
+                    : "hover:translate-x-0.5"
                 )
               }
+              style={({ isActive }) =>
+                isActive
+                  ? { background: "hsl(217 35% 18%)", color: "hsl(195 68% 68%)" }
+                  : { color: "rgba(255,255,255,0.82)" }
+              }
             >
-              <item.icon className="h-4 w-4" />
-              {item.label}
+              {({ isActive }) => (
+                <>
+                  <item.icon
+                    className="h-4 w-4 shrink-0"
+                    style={{ color: isActive ? "hsl(195 68% 68%)" : "rgba(255,255,255,0.75)" }}
+                  />
+                  <span>{item.label}</span>
+                </>
+              )}
             </NavLink>
           ))}
         </nav>
 
-        <div className="border-t border-sidebar-border p-4">
+        {/* User footer */}
+        <div className="p-4" style={{ borderTop: "1px solid hsl(217 30% 14%)" }}>
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sidebar-accent text-xs font-bold text-sidebar-foreground">
+            <div
+              className="flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold"
+              style={{ background: "hsl(217 35% 18%)", color: "rgba(255,255,255,0.9)" }}
+            >
               {user?.email?.[0]?.toUpperCase() ?? "U"}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="truncate text-sm font-medium">{user?.email}</p>
-              <p className="text-xs text-sidebar-foreground/50">Growth Manager</p>
+              <p className="truncate text-xs font-medium" style={{ color: "rgba(255,255,255,0.85)" }}>
+                {user?.email}
+              </p>
+              <p className="text-xs" style={{ color: "rgba(255,255,255,0.4)" }}>Growth Manager</p>
             </div>
             <Button
               variant="ghost"
               size="icon"
               onClick={signOut}
-              className="text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+              style={{ color: "rgba(255,255,255,0.6)" }}
+              className="hover:bg-white/10"
             >
               <LogOut className="h-4 w-4" />
             </Button>
@@ -104,12 +140,29 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex flex-1 flex-col overflow-hidden">
-        <header className="flex h-16 items-center gap-4 border-b bg-card px-6 md:hidden">
+        {/* Mobile header */}
+        <header className="flex h-14 items-center gap-3 border-b bg-card px-4 md:hidden">
           <Button variant="ghost" size="icon" onClick={() => setSidebarOpen(true)}>
             <Menu className="h-5 w-5" />
           </Button>
-          <img src="/opshelm-logo.png" alt="OpsHelm OS" className="h-7 w-auto" draggable={false} />
+          <Link to="/">
+            <img src="/opshelm-logo.png" alt="OpsHelm OS" className="h-7 w-auto" draggable={false} />
+          </Link>
         </header>
+
+        {/* Back to Dashboard bar — shows on every page except home */}
+        {!isHome && (
+          <div className="border-b bg-muted/40 px-6 py-2 hidden md:flex items-center">
+            <Link
+              to="/"
+              className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Back to Dashboard
+            </Link>
+          </div>
+        )}
+
         <main className="flex-1 overflow-y-auto p-6">{children}</main>
       </div>
     </div>
