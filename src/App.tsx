@@ -9,6 +9,7 @@ import Auth from "@/pages/Auth";
 import Dashboard from "@/pages/Dashboard";
 import Brands from "@/pages/Brands";
 import Campaigns from "@/pages/Campaigns";
+import CampaignNew from "@/pages/CampaignNew";
 import LeadImport from "@/pages/LeadImport";
 import Pipeline from "@/pages/Pipeline";
 import ReviewQueue from "@/pages/ReviewQueue";
@@ -46,6 +47,7 @@ const App = () => (
             <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/brands" element={<ProtectedRoute><Brands /></ProtectedRoute>} />
             <Route path="/campaigns" element={<ProtectedRoute><Campaigns /></ProtectedRoute>} />
+            <Route path="/campaigns/new" element={<ProtectedRoute><CampaignNew /></ProtectedRoute>} />
             <Route path="/leads/import" element={<ProtectedRoute><LeadImport /></ProtectedRoute>} />
             <Route path="/pipeline" element={<ProtectedRoute><Pipeline /></ProtectedRoute>} />
             <Route path="/review" element={<ProtectedRoute><ReviewQueue /></ProtectedRoute>} />
