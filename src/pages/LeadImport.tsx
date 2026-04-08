@@ -1,12 +1,15 @@
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { Upload, FileSpreadsheet, CheckCircle2 } from "lucide-react";
+import { Upload, FileSpreadsheet, CheckCircle2, UserPlus, Zap } from "lucide-react";
 import type { Tables, Enums } from "@/integrations/supabase/types";
 
 type Campaign = Tables<"campaigns"> & { brands?: { name: string; id: string } | null };
@@ -69,6 +72,13 @@ function statusFromScore(score: number): Enums<"lead_status"> {
   return "DISC";
 }
 
+const PLATFORM_PROFILE_URL: Record<string, (h: string) => string> = {
+  instagram: (h) => `https://www.instagram.com/${h.replace(/^@/, "")}/`,
+  tiktok: (h) => `https://www.tiktok.com/@${h.replace(/^@/, "")}`,
+  linkedin: (h) => `https://www.linkedin.com/in/${h.replace(/^@/, "")}`,
+  twitter: (h) => `https://twitter.com/${h.replace(/^@/, "")}`,
+};
+
 export default function LeadImport() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [selectedCampaign, setSelectedCampaign] = useState<string>("");
@@ -78,11 +88,72 @@ export default function LeadImport() {
   const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState(false);
 
+  // Quick Add state
+  const [qaHandle, setQaHandle] = useState("");
+  const [qaName, setQaName] = useState("");
+  const [qaNotes, setQaNotes] = useState("");
+  const [qaCampaign, setQaCampaign] = useState("");
+  const [qaAdding, setQaAdding] = useState(false);
+  const [qaLastAdded, setQaLastAdded] = useState<{ handle: string; score: number; status: string } | null>(null);
+
   useEffect(() => {
     supabase.from("campaigns").select("*, brands(name, id)").then(({ data }) => {
-      if (data) setCampaigns(data);
+      if (data) {
+        setCampaigns(data);
+        if (data.length === 1) { setQaCampaign(data[0].id); setSelectedCampaign(data[0].id); }
+      }
     });
   }, []);
+
+  const handleQuickAdd = async () => {
+    if (!qaCampaign || !qaHandle.trim()) {
+      toast({ title: "Handle and campaign required", variant: "destructive" });
+      return;
+    }
+    setQaAdding(true);
+    const campaign = campaigns.find((c) => c.id === qaCampaign)!;
+    const cleanHandle = qaHandle.trim().replace(/^@/, "");
+    const leadData = {
+      handle: cleanHandle,
+      full_name: qaName.trim() || null,
+      company_name: null,
+      notes: qaNotes.trim() || null,
+      platform: campaign.platform,
+    };
+    const score = scoreLead(leadData);
+    const status = statusFromScore(score);
+
+    // Duplicate check
+    const { data: exists } = await supabase
+      .from("leads").select("id").eq("handle", cleanHandle).eq("campaign_id", qaCampaign).maybeSingle();
+    if (exists) {
+      toast({ title: "Already in this campaign", description: `@${cleanHandle} exists.`, variant: "destructive" });
+      setQaAdding(false);
+      return;
+    }
+
+    const { error } = await supabase.from("leads").insert({
+      campaign_id: qaCampaign,
+      brand_id: campaign.brand_id,
+      platform: campaign.platform,
+      handle: cleanHandle,
+      full_name: leadData.full_name,
+      notes: leadData.notes,
+      score,
+      status,
+    });
+
+    if (error) {
+      toast({ title: "Failed to add lead", description: error.message, variant: "destructive" });
+    } else {
+      setQaLastAdded({ handle: cleanHandle, score, status });
+      setQaHandle("");
+      setQaName("");
+      setQaNotes("");
+      toast({ title: `@${cleanHandle} added`, description: `Score: ${score} → ${status === "QUAL" ? "Auto-Qualified ✓" : status === "HREV" ? "Needs Review" : "Discovered"}` });
+    }
+    setQaAdding(false);
+  };
 
   const handleFile = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -224,8 +295,87 @@ export default function LeadImport() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Import Leads</h1>
-        <p className="text-muted-foreground mt-1">Upload a CSV file. Leads are auto-scored and routed to the right pipeline stage.</p>
+        <h1 className="text-3xl font-bold tracking-tight">Add Leads</h1>
+        <p className="text-muted-foreground mt-1">Add one lead instantly, or bulk-import a CSV. Leads are auto-scored and routed to the pipeline.</p>
+      </div>
+
+      {/* ── Quick Add ────────────────────────────────────────────────────── */}
+      <Card className="border-primary/30 bg-primary/5">
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-2">
+            <UserPlus className="h-5 w-5 text-primary" />
+            <CardTitle className="text-lg">Quick Add — One Lead</CardTitle>
+          </div>
+          <CardDescription>
+            Found someone on Instagram or TikTok? Paste their handle and bio here — OpsHelm scores them instantly. No spreadsheet needed.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label>Campaign <span className="text-destructive">*</span></Label>
+              <Select value={qaCampaign} onValueChange={setQaCampaign}>
+                <SelectTrigger><SelectValue placeholder="Select campaign" /></SelectTrigger>
+                <SelectContent>
+                  {campaigns.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>{c.brands?.name} — {c.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Handle <span className="text-destructive">*</span></Label>
+              <Input
+                placeholder="@username or username"
+                value={qaHandle}
+                onChange={(e) => setQaHandle(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleQuickAdd()}
+                data-testid="input-qa-handle"
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label>Name <span className="text-muted-foreground text-xs">(optional)</span></Label>
+            <Input
+              placeholder="e.g. Sarah Johnson"
+              value={qaName}
+              onChange={(e) => setQaName(e.target.value)}
+              data-testid="input-qa-name"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label>Notes / Bio <span className="text-muted-foreground text-xs">(paste their profile bio or anything useful — improves scoring)</span></Label>
+            <Textarea
+              placeholder={`e.g. "Founder of handmade candle brand, DM to order, link in bio, 12k followers, posts daily content about running a small business"`}
+              value={qaNotes}
+              onChange={(e) => setQaNotes(e.target.value)}
+              rows={3}
+              data-testid="input-qa-notes"
+            />
+          </div>
+          <div className="flex items-center gap-3">
+            <Button onClick={handleQuickAdd} disabled={qaAdding || !qaHandle.trim() || !qaCampaign} data-testid="button-quick-add">
+              <Zap className="h-4 w-4 mr-2" />
+              {qaAdding ? "Adding…" : "Add & Score Lead"}
+            </Button>
+            {qaLastAdded && (
+              <div className="flex items-center gap-2 text-sm">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <span className="font-medium">@{qaLastAdded.handle}</span>
+                <Badge variant="outline" className={qaLastAdded.status === "QUAL" ? "border-emerald-500 text-emerald-700" : qaLastAdded.status === "HREV" ? "border-amber-500 text-amber-700" : ""}>
+                  Score {qaLastAdded.score} → {qaLastAdded.status === "QUAL" ? "Qualified ✓" : qaLastAdded.status === "HREV" ? "Needs Review" : "Discovered"}
+                </Badge>
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* ── Bulk CSV Import ───────────────────────────────────────────────── */}
+      <div className="flex items-center gap-3">
+        <div className="flex-1 h-px bg-border" />
+        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Or bulk import via CSV</span>
+        <div className="flex-1 h-px bg-border" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">

@@ -12,7 +12,7 @@ import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
 import {
   Send, Copy, CheckCheck, SkipForward, AlertTriangle, Info,
-  Shield, Zap, Clock, CalendarClock, CheckSquare, Square,
+  Shield, Zap, Clock, CalendarClock, CheckSquare, Square, ExternalLink,
 } from "lucide-react";
 import { Tables } from "@/integrations/supabase/types";
 
@@ -33,6 +33,17 @@ function resolveTokens(text: string, lead: Lead, campaign: Campaign, brand: Bran
     .replace(/\{\{brand_name\}\}/gi, brand.name)
     .replace(/\{\{signup_link\}\}/gi, signupLink)
     .replace(/\{\{sender_name\}\}/gi, "The Team");
+}
+
+function platformProfileUrl(platform: string, handle: string): string | null {
+  const h = handle.replace(/^@/, "");
+  const map: Record<string, string> = {
+    instagram: `https://www.instagram.com/${h}/`,
+    tiktok: `https://www.tiktok.com/@${h}`,
+    linkedin: `https://www.linkedin.com/in/${h}`,
+    twitter: `https://twitter.com/${h}`,
+  };
+  return map[platform] ?? null;
 }
 
 // ── Platform compliance config ─────────────────────────────────────────────
@@ -563,12 +574,28 @@ export default function Outreach() {
                         </div>
 
                         {/* Action buttons */}
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                          {!isEmail && campaign && (() => {
+                            const profileUrl = platformProfileUrl(campaign.platform, lead.handle || "");
+                            return profileUrl ? (
+                              <a
+                                href={profileUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                data-testid={`button-open-profile-${lead.id}`}
+                              >
+                                <Button size="sm" variant="outline" className="h-8 text-xs border-primary/40 text-primary hover:bg-primary/10 hover:border-primary">
+                                  <ExternalLink className="w-3.5 h-3.5 mr-1.5" />
+                                  Open {campaign.platform.charAt(0).toUpperCase() + campaign.platform.slice(1)}
+                                </Button>
+                              </a>
+                            ) : null;
+                          })()}
                           {!isEmail && (
                             <Button size="sm" variant="outline" className="h-8 text-xs"
                               onClick={() => handleCopy(message, lead.id)}
                               data-testid={`button-copy-${lead.id}`}>
-                              {isCopied ? <><CheckCheck className="w-3.5 h-3.5 mr-1 text-emerald-600" />Copied</> : <><Copy className="w-3.5 h-3.5 mr-1" />Copy</>}
+                              {isCopied ? <><CheckCheck className="w-3.5 h-3.5 mr-1 text-emerald-600" />Copied</> : <><Copy className="w-3.5 h-3.5 mr-1" />Copy DM</>}
                             </Button>
                           )}
                           {isEmail ? (
