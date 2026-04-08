@@ -102,9 +102,9 @@ export default function Templates() {
     setLoading(false);
   }
 
-  function openCreate() {
+  function openCreate(type: "day1" | "day3" | "day7" = "day1") {
     setEditTarget(null);
-    setForm({ ...BLANK_FORM });
+    setForm({ ...BLANK_FORM, template_type: type });
     setDialogOpen(true);
   }
 
@@ -230,13 +230,21 @@ export default function Templates() {
         <div className="space-y-8">
           {(["day1", "day3", "day7"] as const).map((type) => (
             <div key={type}>
-              <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-                {TYPE_LABELS[type]}
-              </h2>
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
+                  {TYPE_LABELS[type]}
+                </h2>
+                <button
+                  className="text-xs text-primary underline hover:opacity-80"
+                  onClick={() => openCreate(type)}
+                >
+                  + New
+                </button>
+              </div>
               {grouped[type].length === 0 ? (
                 <div className="border border-dashed rounded-xl p-6 text-center text-muted-foreground text-sm">
                   No {TYPE_LABELS[type]} template yet.{" "}
-                  <button className="underline text-primary hover:opacity-80" onClick={openCreate}>
+                  <button className="underline text-primary hover:opacity-80" onClick={() => openCreate(type)}>
                     Create one
                   </button>
                 </div>
