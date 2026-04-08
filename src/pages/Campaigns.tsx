@@ -5,13 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Megaphone, Instagram, Info } from "lucide-react";
+import { Plus, Megaphone, Info, Sparkles, Hash, UserCheck, Copy, ChevronDown, ChevronUp } from "lucide-react";
+import { generateICP, icpToIcpDefinitionText } from "@/lib/icpEngine";
 import type { Tables, Enums } from "@/integrations/supabase/types";
+import type { ICPSuggestion } from "@/lib/icpEngine";
 
 type Brand = Tables<"brands">;
 type Campaign = Tables<"campaigns"> & { brands?: { name: string } | null };
@@ -64,6 +66,12 @@ export default function Campaigns() {
   const [loading, setLoading] = useState(false);
   const [platform, setPlatform] = useState<string>("");
 
+  // ICP Assistant state
+  const [icpOpen, setIcpOpen] = useState(false);
+  const [productDesc, setProductDesc] = useState("");
+  const [icpResult, setIcpResult] = useState<ICPSuggestion | null>(null);
+  const [copiedSection, setCopiedSection] = useState<string | null>(null);
+
   const fetchData = async () => {
     const [c, b] = await Promise.all([
       supabase.from("campaigns").select("*, brands(name)").order("created_at", { ascending: false }),
@@ -113,6 +121,12 @@ export default function Campaigns() {
       return acc;
     }, {})
   ).sort(([a], [b]) => a.localeCompare(b));
+
+  function copyText(text: string, key: string) {
+    navigator.clipboard.writeText(text);
+    setCopiedSection(key);
+    setTimeout(() => setCopiedSection(null), 2000);
+  }
 
   return (
     <div className="space-y-6">
@@ -217,6 +231,130 @@ export default function Campaigns() {
           </DialogContent>
         </Dialog>
       </div>
+
+      {/* ── ICP Assistant ──────────────────────────────────────────────── */}
+      <Card className="border-primary/30">
+        <CardHeader
+          className="cursor-pointer select-none"
+          onClick={() => setIcpOpen((v) => !v)}
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-primary" />
+              <CardTitle className="text-base">ICP Assistant — Who should you be targeting?</CardTitle>
+            </div>
+            {icpOpen ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
+          </div>
+          <CardDescription>
+            Describe your product in one or two sentences and get your exact Ideal Customer Profile — who to find, what bio phrases to look for, and which hashtags to search.
+          </CardDescription>
+        </CardHeader>
+
+        {icpOpen && (
+          <CardContent className="space-y-4 pt-0">
+            <div className="flex gap-3">
+              <Textarea
+                placeholder={`e.g. "We turn Instagram pages into shoppable stores in 3 minutes. No website needed — customers just tap and buy directly from the feed."`}
+                value={productDesc}
+                onChange={(e) => setProductDesc(e.target.value)}
+                rows={3}
+                className="flex-1"
+              />
+              <Button
+                onClick={() => {
+                  if (!productDesc.trim()) { toast({ title: "Describe your product first", variant: "destructive" }); return; }
+                  setIcpResult(generateICP(productDesc));
+                }}
+                className="shrink-0 self-start"
+              >
+                <Sparkles className="h-4 w-4 mr-2" />
+                Suggest ICP
+              </Button>
+            </div>
+
+            {icpResult && (
+              <div className="space-y-4 pt-2">
+                {/* Audience */}
+                <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-1">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-sm font-semibold">
+                      <UserCheck className="h-4 w-4 text-primary" /> Target Audience
+                    </div>
+                    <button onClick={() => copyText(icpResult.audience, "audience")} className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
+                      <Copy className="h-3 w-3" />{copiedSection === "audience" ? "Copied!" : "Copy"}
+                    </button>
+                  </div>
+                  <p className="text-sm text-foreground leading-relaxed">{icpResult.audience}</p>
+                  <p className="text-xs text-muted-foreground">{icpResult.audienceSize}</p>
+                </div>
+
+                {/* Bio signals + hashtags */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-semibold">📝 Bio Phrases to Look For</p>
+                      <button onClick={() => copyText(icpResult.bioSignals.join("\n"), "bio")} className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
+                        <Copy className="h-3 w-3" />{copiedSection === "bio" ? "Copied!" : "Copy all"}
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {icpResult.bioSignals.map((s) => (
+                        <span key={s} className="inline-block rounded-full bg-primary/10 text-primary text-xs px-2.5 py-1 font-medium">{s}</span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-semibold flex items-center gap-1"><Hash className="h-3.5 w-3.5" /> Hashtags to Search</p>
+                      <button onClick={() => copyText(icpResult.hashtags.join(" "), "hashtags")} className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
+                        <Copy className="h-3 w-3" />{copiedSection === "hashtags" ? "Copied!" : "Copy all"}
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {icpResult.hashtags.map((h) => (
+                        <span key={h} className="inline-block rounded-full bg-blue-500/10 text-blue-700 text-xs px-2.5 py-1 font-medium">{h}</span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Daily search tip */}
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                  <p className="text-sm font-semibold text-amber-900 mb-1">⚡ Daily Search Action</p>
+                  <p className="text-sm text-amber-800 leading-relaxed">{icpResult.dailySearchTip}</p>
+                </div>
+
+                {/* Qualifying + Avoid */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="rounded-xl border border-green-200 bg-green-50 p-4 space-y-1.5">
+                    <p className="text-sm font-semibold text-green-900">✅ Good Lead Signals</p>
+                    {icpResult.qualifyingQuestions.map((q) => (
+                      <p key={q} className="text-xs text-green-800">• {q}</p>
+                    ))}
+                  </div>
+                  <div className="rounded-xl border border-red-200 bg-red-50 p-4 space-y-1.5">
+                    <p className="text-sm font-semibold text-red-900">🚫 Skip These</p>
+                    {icpResult.avoid.map((a) => (
+                      <p key={a} className="text-xs text-red-800">• {a}</p>
+                    ))}
+                  </div>
+                </div>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => copyText(icpToIcpDefinitionText(icpResult), "full")}
+                  className="w-full"
+                >
+                  <Copy className="h-4 w-4 mr-2" />
+                  {copiedSection === "full" ? "Copied! Paste into campaign ICP field" : "Copy full ICP — paste into campaign creation"}
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        )}
+      </Card>
 
       {/* Platform Capacity Summary */}
       {platformSummary.length > 0 && (
