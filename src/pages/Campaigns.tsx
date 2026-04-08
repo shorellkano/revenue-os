@@ -10,10 +10,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Megaphone, Info, Sparkles, Hash, UserCheck, Copy, ChevronDown, ChevronUp, Globe, PenLine, Loader2, AlertCircle } from "lucide-react";
+import { Plus, Megaphone, Info, Sparkles, Globe, PenLine, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
 import { generateICP, generateICPFromWebsite, icpToIcpDefinitionText } from "@/lib/icpEngine";
 import type { Tables, Enums } from "@/integrations/supabase/types";
-import type { ICPSuggestion } from "@/lib/icpEngine";
 
 type Brand = Tables<"brands">;
 type Campaign = Tables<"campaigns"> & { brands?: { name: string } | null };
@@ -66,15 +65,14 @@ export default function Campaigns() {
   const [loading, setLoading] = useState(false);
   const [platform, setPlatform] = useState<string>("");
 
-  // ICP Assistant state
-  const [icpOpen, setIcpOpen] = useState(true);
+  // ICP scanner inside campaign creation dialog
   const [icpMode, setIcpMode] = useState<"url" | "manual">("url");
-  const [websiteUrl, setWebsiteUrl] = useState("");
-  const [productDesc, setProductDesc] = useState("");
-  const [icpResult, setIcpResult] = useState<ICPSuggestion | null>(null);
-  const [icpLoading, setIcpLoading] = useState(false);
-  const [icpError, setIcpError] = useState<string | null>(null);
-  const [copiedSection, setCopiedSection] = useState<string | null>(null);
+  const [dialogScanUrl, setDialogScanUrl] = useState("");
+  const [dialogScanDesc, setDialogScanDesc] = useState("");
+  const [dialogScanLoading, setDialogScanLoading] = useState(false);
+  const [dialogScanError, setDialogScanError] = useState<string | null>(null);
+  const [dialogScanDone, setDialogScanDone] = useState(false);
+  const [icpFormValue, setIcpFormValue] = useState("");
 
   const fetchData = async () => {
     const [c, b] = await Promise.all([
@@ -126,38 +124,45 @@ export default function Campaigns() {
     }, {})
   ).sort(([a], [b]) => a.localeCompare(b));
 
-  function copyText(text: string, key: string) {
-    navigator.clipboard.writeText(text);
-    setCopiedSection(key);
-    setTimeout(() => setCopiedSection(null), 2000);
+  function resetDialog() {
+    setDialogScanUrl("");
+    setDialogScanDesc("");
+    setDialogScanLoading(false);
+    setDialogScanError(null);
+    setDialogScanDone(false);
+    setIcpFormValue("");
+    setIcpMode("url");
   }
 
-  async function scanWebsite() {
-    if (!websiteUrl.trim()) { toast({ title: "Enter a website URL first", variant: "destructive" }); return; }
-    setIcpLoading(true);
-    setIcpError(null);
-    setIcpResult(null);
+  async function scanForDialog() {
+    if (!dialogScanUrl.trim()) { toast({ title: "Enter a website URL first", variant: "destructive" }); return; }
+    setDialogScanLoading(true);
+    setDialogScanError(null);
+    setDialogScanDone(false);
     try {
       const res = await fetch("/api/scrape-website", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: websiteUrl.trim() }),
+        body: JSON.stringify({ url: dialogScanUrl.trim() }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not read website");
-      setIcpResult(generateICPFromWebsite(data));
+      const icp = generateICPFromWebsite(data);
+      setIcpFormValue(icpToIcpDefinitionText(icp));
+      setDialogScanDone(true);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Unknown error";
-      setIcpError(msg);
+      setDialogScanError(msg);
     } finally {
-      setIcpLoading(false);
+      setDialogScanLoading(false);
     }
   }
 
-  function runManualICP() {
-    if (!productDesc.trim()) { toast({ title: "Describe your product first", variant: "destructive" }); return; }
-    setIcpError(null);
-    setIcpResult(generateICP(productDesc));
+  function applyManualICP() {
+    if (!dialogScanDesc.trim()) { toast({ title: "Describe your product first", variant: "destructive" }); return; }
+    const icp = generateICP(dialogScanDesc);
+    setIcpFormValue(icpToIcpDefinitionText(icp));
+    setDialogScanDone(true);
   }
 
   return (
@@ -169,7 +174,7 @@ export default function Campaigns() {
             Each campaign = one social media account. Create 3 Instagram campaigns = 3 accounts = 150 DMs/day.
           </p>
         </div>
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) resetDialog(); }}>
           <DialogTrigger asChild>
             <Button><Plus className="h-4 w-4 mr-2" />New Account Campaign</Button>
           </DialogTrigger>
@@ -220,12 +225,77 @@ export default function Campaigns() {
                 )}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="icp">Who are you targeting? (ICP)</Label>
+                <Label>Who are you targeting? (ICP)</Label>
+
+                {/* ICP scanner */}
+                <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 space-y-2">
+                  <p className="text-xs font-medium text-primary flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5" /> Suggest ICP automatically
+                  </p>
+
+                  {/* Mode toggle */}
+                  <div className="flex rounded-md border border-border overflow-hidden text-xs">
+                    <button type="button"
+                      onClick={() => { setIcpMode("url"); setDialogScanError(null); setDialogScanDone(false); }}
+                      className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 font-medium transition-colors ${icpMode === "url" ? "bg-primary text-primary-foreground" : "bg-white text-muted-foreground hover:bg-muted/50"}`}
+                    >
+                      <Globe className="h-3 w-3" /> Scan website
+                    </button>
+                    <button type="button"
+                      onClick={() => { setIcpMode("manual"); setDialogScanError(null); setDialogScanDone(false); }}
+                      className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 font-medium transition-colors ${icpMode === "manual" ? "bg-primary text-primary-foreground" : "bg-white text-muted-foreground hover:bg-muted/50"}`}
+                    >
+                      <PenLine className="h-3 w-3" /> Describe product
+                    </button>
+                  </div>
+
+                  {icpMode === "url" ? (
+                    <div className="flex gap-1.5">
+                      <Input
+                        placeholder="https://yourbrand.com"
+                        value={dialogScanUrl}
+                        onChange={(e) => setDialogScanUrl(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), scanForDialog())}
+                        className="h-8 text-xs flex-1"
+                      />
+                      <Button type="button" size="sm" onClick={scanForDialog} disabled={dialogScanLoading} className="h-8 text-xs shrink-0">
+                        {dialogScanLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Globe className="h-3 w-3" />}
+                        {dialogScanLoading ? "Scanning…" : "Scan"}
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="flex gap-1.5">
+                      <Input
+                        placeholder="e.g. We help Instagram sellers get a shoppable store in 3 minutes"
+                        value={dialogScanDesc}
+                        onChange={(e) => setDialogScanDesc(e.target.value)}
+                        className="h-8 text-xs flex-1"
+                      />
+                      <Button type="button" size="sm" onClick={applyManualICP} className="h-8 text-xs shrink-0">
+                        <Sparkles className="h-3 w-3 mr-1" /> Suggest
+                      </Button>
+                    </div>
+                  )}
+
+                  {dialogScanError && (
+                    <div className="flex items-center gap-1.5 text-xs text-red-700">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {dialogScanError} — try "Describe product" instead.
+                    </div>
+                  )}
+                  {dialogScanDone && (
+                    <div className="flex items-center gap-1.5 text-xs text-green-700">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> ICP auto-filled below — review and adjust as needed.
+                    </div>
+                  )}
+                </div>
+
                 <Textarea
                   id="icp"
                   name="icp_definition"
                   placeholder="e.g. Nigerian small business owners selling on Instagram, 1k–50k followers, active sellers..."
                   rows={3}
+                  value={icpFormValue}
+                  onChange={(e) => setIcpFormValue(e.target.value)}
                 />
               </div>
               <div className="grid grid-cols-2 gap-4">
@@ -263,167 +333,6 @@ export default function Campaigns() {
           </DialogContent>
         </Dialog>
       </div>
-
-      {/* ── ICP Assistant ──────────────────────────────────────────────── */}
-      <Card className="border-primary/30">
-        <CardHeader
-          className="cursor-pointer select-none"
-          onClick={() => setIcpOpen((v) => !v)}
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-primary" />
-              <CardTitle className="text-base">ICP Assistant — Who should you be targeting?</CardTitle>
-            </div>
-            {icpOpen ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
-          </div>
-          <CardDescription>
-            Paste your brand website URL to scan it automatically, or describe your product manually. Get your exact ICP — who to find, what bio phrases to look for, and which hashtags to search.
-          </CardDescription>
-        </CardHeader>
-
-        {icpOpen && (
-          <CardContent className="space-y-4 pt-0">
-            {/* Mode toggle tabs */}
-            <div className="flex rounded-lg border border-border overflow-hidden text-sm">
-              <button
-                onClick={() => { setIcpMode("url"); setIcpResult(null); setIcpError(null); }}
-                className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 transition-colors font-medium ${icpMode === "url" ? "bg-primary text-primary-foreground" : "bg-muted/40 text-muted-foreground hover:bg-muted"}`}
-              >
-                <Globe className="h-3.5 w-3.5" /> Scan a Website
-              </button>
-              <button
-                onClick={() => { setIcpMode("manual"); setIcpResult(null); setIcpError(null); }}
-                className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 transition-colors font-medium ${icpMode === "manual" ? "bg-primary text-primary-foreground" : "bg-muted/40 text-muted-foreground hover:bg-muted"}`}
-              >
-                <PenLine className="h-3.5 w-3.5" /> Describe the Product
-              </button>
-            </div>
-
-            {icpMode === "url" ? (
-              <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">
-                  Paste your brand's website URL. We'll read the page silently — extracting your headline, USP, and language — to build a far more targeted ICP than guessing.
-                </p>
-                <div className="flex gap-2">
-                  <Input
-                    placeholder="https://yourbrand.com"
-                    value={websiteUrl}
-                    onChange={(e) => setWebsiteUrl(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && scanWebsite()}
-                    className="flex-1"
-                  />
-                  <Button onClick={scanWebsite} disabled={icpLoading} className="shrink-0">
-                    {icpLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Globe className="h-4 w-4 mr-2" />}
-                    {icpLoading ? "Scanning…" : "Scan Website"}
-                  </Button>
-                </div>
-                {icpError && (
-                  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-                    <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
-                    <span>{icpError}. Try the "Describe the Product" tab instead.</span>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="flex gap-3">
-                <Textarea
-                  placeholder={`e.g. "We turn Instagram pages into shoppable stores in 3 minutes. No website needed — customers just tap and buy directly from the feed."`}
-                  value={productDesc}
-                  onChange={(e) => setProductDesc(e.target.value)}
-                  rows={3}
-                  className="flex-1"
-                />
-                <Button onClick={runManualICP} className="shrink-0 self-start">
-                  <Sparkles className="h-4 w-4 mr-2" />
-                  Suggest ICP
-                </Button>
-              </div>
-            )}
-
-            {icpResult && (
-              <div className="space-y-4 pt-2">
-                {/* Audience */}
-                <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-1">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-sm font-semibold">
-                      <UserCheck className="h-4 w-4 text-primary" /> Target Audience
-                    </div>
-                    <button onClick={() => copyText(icpResult.audience, "audience")} className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
-                      <Copy className="h-3 w-3" />{copiedSection === "audience" ? "Copied!" : "Copy"}
-                    </button>
-                  </div>
-                  <p className="text-sm text-foreground leading-relaxed">{icpResult.audience}</p>
-                  <p className="text-xs text-muted-foreground">{icpResult.audienceSize}</p>
-                </div>
-
-                {/* Bio signals + hashtags */}
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <p className="text-sm font-semibold">📝 Bio Phrases to Look For</p>
-                      <button onClick={() => copyText(icpResult.bioSignals.join("\n"), "bio")} className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
-                        <Copy className="h-3 w-3" />{copiedSection === "bio" ? "Copied!" : "Copy all"}
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {icpResult.bioSignals.map((s) => (
-                        <span key={s} className="inline-block rounded-full bg-primary/10 text-primary text-xs px-2.5 py-1 font-medium">{s}</span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <p className="text-sm font-semibold flex items-center gap-1"><Hash className="h-3.5 w-3.5" /> Hashtags to Search</p>
-                      <button onClick={() => copyText(icpResult.hashtags.join(" "), "hashtags")} className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
-                        <Copy className="h-3 w-3" />{copiedSection === "hashtags" ? "Copied!" : "Copy all"}
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {icpResult.hashtags.map((h) => (
-                        <span key={h} className="inline-block rounded-full bg-blue-500/10 text-blue-700 text-xs px-2.5 py-1 font-medium">{h}</span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Daily search tip */}
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-                  <p className="text-sm font-semibold text-amber-900 mb-1">⚡ Daily Search Action</p>
-                  <p className="text-sm text-amber-800 leading-relaxed">{icpResult.dailySearchTip}</p>
-                </div>
-
-                {/* Qualifying + Avoid */}
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="rounded-xl border border-green-200 bg-green-50 p-4 space-y-1.5">
-                    <p className="text-sm font-semibold text-green-900">✅ Good Lead Signals</p>
-                    {icpResult.qualifyingQuestions.map((q) => (
-                      <p key={q} className="text-xs text-green-800">• {q}</p>
-                    ))}
-                  </div>
-                  <div className="rounded-xl border border-red-200 bg-red-50 p-4 space-y-1.5">
-                    <p className="text-sm font-semibold text-red-900">🚫 Skip These</p>
-                    {icpResult.avoid.map((a) => (
-                      <p key={a} className="text-xs text-red-800">• {a}</p>
-                    ))}
-                  </div>
-                </div>
-
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => copyText(icpToIcpDefinitionText(icpResult), "full")}
-                  className="w-full"
-                >
-                  <Copy className="h-4 w-4 mr-2" />
-                  {copiedSection === "full" ? "Copied! Paste into campaign ICP field" : "Copy full ICP — paste into campaign creation"}
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        )}
-      </Card>
 
       {/* Platform Capacity Summary */}
       {platformSummary.length > 0 && (
