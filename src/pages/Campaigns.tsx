@@ -67,7 +67,7 @@ export default function Campaigns() {
   const [platform, setPlatform] = useState<string>("");
 
   // ICP Assistant state
-  const [icpOpen, setIcpOpen] = useState(false);
+  const [icpOpen, setIcpOpen] = useState(true);
   const [icpMode, setIcpMode] = useState<"url" | "manual">("url");
   const [websiteUrl, setWebsiteUrl] = useState("");
   const [productDesc, setProductDesc] = useState("");
@@ -278,7 +278,7 @@ export default function Campaigns() {
             {icpOpen ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
           </div>
           <CardDescription>
-            Describe your product in one or two sentences and get your exact Ideal Customer Profile — who to find, what bio phrases to look for, and which hashtags to search.
+            Paste your brand website URL to scan it automatically, or describe your product manually. Get your exact ICP — who to find, what bio phrases to look for, and which hashtags to search.
           </CardDescription>
         </CardHeader>
 
