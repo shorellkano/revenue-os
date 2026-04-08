@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Building2, Megaphone, Users, TrendingUp, ClipboardCheck, MessageSquare, AlertTriangle } from "lucide-react";
+import { Building2, Megaphone, Users, TrendingUp, ClipboardCheck, MessageSquare, AlertTriangle, Upload, Kanban, FileText, Send, CalendarClock, BarChart3 } from "lucide-react";
 import type { Tables, Enums } from "@/integrations/supabase/types";
 
 type Brand = Tables<"brands">;
@@ -53,7 +54,20 @@ function ProgressBar({ value, max, warn }: { value: number; max: number; warn?: 
   );
 }
 
+const featureLinks = [
+  { to: "/brands",       icon: Building2,    label: "Brands",        desc: "Manage your brands",       color: "text-blue-400",   bg: "bg-blue-500/10 hover:bg-blue-500/20" },
+  { to: "/campaigns",    icon: Megaphone,    label: "Campaigns",     desc: "Run outreach campaigns",   color: "text-purple-400", bg: "bg-purple-500/10 hover:bg-purple-500/20" },
+  { to: "/leads/import", icon: Upload,       label: "Import Leads",  desc: "Upload a CSV of leads",    color: "text-cyan-400",   bg: "bg-cyan-500/10 hover:bg-cyan-500/20" },
+  { to: "/pipeline",     icon: Kanban,       label: "Pipeline",      desc: "Drag & drop kanban",       color: "text-orange-400", bg: "bg-orange-500/10 hover:bg-orange-500/20" },
+  { to: "/review",       icon: ClipboardCheck, label: "Review Queue", desc: "Approve borderline leads", color: "text-yellow-400", bg: "bg-yellow-500/10 hover:bg-yellow-500/20" },
+  { to: "/templates",    icon: FileText,     label: "Templates",     desc: "Write outreach messages",  color: "text-green-400",  bg: "bg-green-500/10 hover:bg-green-500/20" },
+  { to: "/outreach",     icon: Send,         label: "Outreach",      desc: "Send & schedule messages", color: "text-primary",    bg: "bg-primary/10 hover:bg-primary/20" },
+  { to: "/followups",    icon: CalendarClock, label: "Follow-ups",   desc: "Day 3 & Day 7 sequences",  color: "text-rose-400",   bg: "bg-rose-500/10 hover:bg-rose-500/20" },
+  { to: "/analytics",    icon: BarChart3,    label: "Analytics",     desc: "Track growth metrics",     color: "text-teal-400",   bg: "bg-teal-500/10 hover:bg-teal-500/20" },
+];
+
 export default function Dashboard() {
+  const navigate = useNavigate();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -125,6 +139,26 @@ export default function Dashboard() {
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
         <p className="text-muted-foreground mt-1">Your growth operating system at a glance.</p>
+      </div>
+
+      {/* Feature Quick-Access Buttons */}
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">Quick Access</p>
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-9">
+          {featureLinks.map((f) => (
+            <button
+              key={f.to}
+              data-testid={`btn-feature-${f.label.toLowerCase().replace(/\s+/g, "-")}`}
+              onClick={() => navigate(f.to)}
+              className={`flex flex-col items-center gap-2 rounded-xl border border-border/40 p-3 text-center transition-all duration-150 cursor-pointer ${f.bg} hover:border-border hover:shadow-md hover:scale-105 active:scale-95`}
+            >
+              <div className={`rounded-lg p-2 bg-background/60 ${f.color}`}>
+                <f.icon className="h-5 w-5" />
+              </div>
+              <span className="text-[11px] font-semibold leading-tight text-foreground">{f.label}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Stat Cards */}
