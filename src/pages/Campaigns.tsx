@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Megaphone } from "lucide-react";
+import { Plus, Megaphone, Instagram, Info } from "lucide-react";
 import type { Tables, Enums } from "@/integrations/supabase/types";
 
 type Brand = Tables<"brands">;
@@ -24,6 +24,14 @@ const platformLabels: Record<Enums<"platform_type">, string> = {
   whatsapp: "WhatsApp",
 };
 
+const platformEmoji: Record<string, string> = {
+  instagram: "📸",
+  tiktok: "🎵",
+  linkedin: "💼",
+  email: "✉️",
+  whatsapp: "💬",
+};
+
 const statusColors: Record<Enums<"campaign_status">, string> = {
   draft: "bg-muted text-muted-foreground",
   active: "bg-accent/15 text-accent",
@@ -31,12 +39,21 @@ const statusColors: Record<Enums<"campaign_status">, string> = {
   completed: "bg-success/15 text-success",
 };
 
+// Platform defaults — match what ToS and safe practice allows
 const defaultLimits: Record<string, number> = {
   instagram: 50,
-  tiktok: 30,
+  tiktok: 20,
   linkedin: 100,
   email: 500,
   whatsapp: 250,
+};
+
+const platformNotes: Record<string, string> = {
+  instagram: "Safe limit: 50 DMs/account/day. Use one campaign per Instagram account.",
+  tiktok: "Safe limit: 20 DMs/account/day. Use one campaign per TikTok account.",
+  linkedin: "100 connection requests/day limit.",
+  email: "Resend handles sending. No manual action needed.",
+  whatsapp: "Via WhatsApp Business — templated messages only.",
 };
 
 export default function Campaigns() {
@@ -86,21 +103,37 @@ export default function Campaigns() {
     setLoading(false);
   };
 
+  // Compute platform capacity summary
+  const activeCampaigns = campaigns.filter((c) => c.status === "active" || c.status === "draft");
+  const platformSummary = Object.entries(
+    activeCampaigns.reduce<Record<string, { count: number; total: number }>>((acc, c) => {
+      if (!acc[c.platform]) acc[c.platform] = { count: 0, total: 0 };
+      acc[c.platform].count++;
+      acc[c.platform].total += c.daily_limit || 0;
+      return acc;
+    }, {})
+  ).sort(([a], [b]) => a.localeCompare(b));
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Campaigns</h1>
-          <p className="text-muted-foreground mt-1">Create and manage outreach campaigns.</p>
+          <p className="text-muted-foreground mt-1">
+            Each campaign = one social media account. Create 3 Instagram campaigns = 3 accounts = 150 DMs/day.
+          </p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
-            <Button><Plus className="h-4 w-4 mr-2" />New Campaign</Button>
+            <Button><Plus className="h-4 w-4 mr-2" />New Account Campaign</Button>
           </DialogTrigger>
           <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>Create Campaign</DialogTitle>
+              <DialogTitle>Create Account Campaign</DialogTitle>
             </DialogHeader>
+            <div className="rounded-lg bg-primary/5 border border-primary/20 p-3 text-sm text-primary mb-2">
+              <strong>💡 One campaign = one account.</strong> Name it after the social handle, e.g. <em>"@storvo_shop1"</em> so you know which account sends from which campaign.
+            </div>
             <form onSubmit={handleCreate} className="space-y-4">
               <div className="space-y-2">
                 <Label>Brand</Label>
@@ -114,8 +147,14 @@ export default function Campaigns() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="camp-name">Campaign Name</Label>
-                <Input id="camp-name" name="name" required placeholder="e.g. Lagos Social Sellers Q2" />
+                <Label htmlFor="camp-name">Account Handle / Campaign Name</Label>
+                <Input
+                  id="camp-name"
+                  name="name"
+                  required
+                  placeholder="e.g. @storvo_official1 or Storvo IG Account 1"
+                />
+                <p className="text-xs text-muted-foreground">Use the actual Instagram or TikTok handle so you can track which account this is.</p>
               </div>
               <div className="space-y-2">
                 <Label>Platform</Label>
@@ -123,22 +162,36 @@ export default function Campaigns() {
                   <SelectTrigger><SelectValue placeholder="Select platform" /></SelectTrigger>
                   <SelectContent>
                     {Object.entries(platformLabels).map(([val, label]) => (
-                      <SelectItem key={val} value={val}>{label}</SelectItem>
+                      <SelectItem key={val} value={val}>{platformEmoji[val]} {label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                {platform && (
+                  <p className="text-xs text-muted-foreground flex items-start gap-1">
+                    <Info className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                    {platformNotes[platform]}
+                  </p>
+                )}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="icp">ICP Definition</Label>
-                <Textarea id="icp" name="icp_definition" placeholder="Describe your ideal customer profile..." rows={3} />
+                <Label htmlFor="icp">Who are you targeting? (ICP)</Label>
+                <Textarea
+                  id="icp"
+                  name="icp_definition"
+                  placeholder="e.g. Nigerian small business owners selling on Instagram, 1k–50k followers, active sellers..."
+                  rows={3}
+                />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="daily-limit">Daily Limit</Label>
+                  <Label htmlFor="daily-limit">Daily DM Limit</Label>
                   <Input
                     id="daily-limit"
                     name="daily_limit"
                     type="number"
+                    value={platform ? defaultLimits[platform] : 50}
+                    onChange={() => {}}
+                    key={platform}
                     defaultValue={platform ? defaultLimits[platform] : 50}
                   />
                 </div>
@@ -165,45 +218,101 @@ export default function Campaigns() {
         </Dialog>
       </div>
 
+      {/* Platform Capacity Summary */}
+      {platformSummary.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {platformSummary.map(([plat, { count, total }]) => (
+            <Card key={plat} className="border-border/40 bg-muted/30">
+              <CardContent className="py-4 px-5">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-lg">{platformEmoji[plat]}</span>
+                  <span className="font-semibold text-sm capitalize">{plat}</span>
+                </div>
+                <div className="text-2xl font-bold text-primary">{total.toLocaleString()}</div>
+                <div className="text-xs text-muted-foreground mt-0.5">DMs/day · {count} account{count !== 1 ? "s" : ""}</div>
+              </CardContent>
+            </Card>
+          ))}
+          <Card className="border-dashed border-border/40">
+            <CardContent className="py-4 px-5 flex items-center justify-center h-full">
+              <button
+                onClick={() => setOpen(true)}
+                className="text-sm text-primary hover:underline flex items-center gap-1"
+              >
+                <Plus className="h-4 w-4" /> Add account
+              </button>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Target reach callout for IG + TikTok */}
+      {platformSummary.length > 0 && (() => {
+        const ig = platformSummary.find(([p]) => p === "instagram")?.[1];
+        const tt = platformSummary.find(([p]) => p === "tiktok")?.[1];
+        if (!ig && !tt) return null;
+        return (
+          <div className="rounded-xl border border-primary/20 bg-primary/5 px-5 py-3 text-sm flex flex-wrap gap-6">
+            {ig && (
+              <span>📸 <strong>{ig.count} Instagram account{ig.count !== 1 ? "s"  : ""}</strong> → <strong className="text-primary">{ig.total} DMs/day</strong> · {ig.total * 30} potential users/month</span>
+            )}
+            {tt && (
+              <span>🎵 <strong>{tt.count} TikTok account{tt.count !== 1 ? "s" : ""}</strong> → <strong className="text-primary">{tt.total} DMs/day</strong> · {tt.total * 30} potential users/month</span>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Campaign cards */}
       {campaigns.length === 0 ? (
         <Card className="border-dashed border-2 border-border">
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
             <Megaphone className="h-12 w-12 text-muted-foreground/40 mb-4" />
             <h3 className="text-lg font-semibold mb-1">No campaigns yet</h3>
-            <p className="text-sm text-muted-foreground mb-4">
-              Create a brand first, then set up your first campaign.
+            <p className="text-sm text-muted-foreground mb-2">
+              Create a brand first, then set up one campaign per social media account.
+            </p>
+            <p className="text-xs text-muted-foreground mb-4 max-w-sm">
+              Example: 3 Instagram accounts = 3 campaigns, each limited to 50 DMs/day = 150 total.
             </p>
             <Button onClick={() => setOpen(true)}>
-              <Plus className="h-4 w-4 mr-2" />Create Campaign
+              <Plus className="h-4 w-4 mr-2" />Create First Campaign
             </Button>
           </CardContent>
         </Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {campaigns.map((c) => (
-            <Card key={c.id} className="border-border/50">
+            <Card key={c.id} className="border-border/50 hover:shadow-md transition-shadow">
               <CardHeader>
                 <div className="flex items-center justify-between">
-                  <CardTitle className="text-base">{c.name}</CardTitle>
+                  <div className="flex items-center gap-2">
+                    <span className="text-base">{platformEmoji[c.platform]}</span>
+                    <CardTitle className="text-sm font-semibold">{c.name}</CardTitle>
+                  </div>
                   <Badge className={statusColors[c.status]} variant="secondary">
                     {c.status}
                   </Badge>
                 </div>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {c.brands?.name} · {platformLabels[c.platform]}
                 </p>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-1">
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Daily limit</span>
-                  <span className="font-medium">{c.daily_limit}/day</span>
+                  <span className="font-semibold text-primary">{c.daily_limit} DMs/day</span>
                 </div>
                 {c.signup_target ? (
-                  <div className="flex justify-between text-sm mt-1">
+                  <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Target</span>
                     <span className="font-medium">{c.signup_target} signups</span>
                   </div>
                 ) : null}
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Monthly reach</span>
+                  <span className="font-medium">{((c.daily_limit || 0) * 30).toLocaleString()} users</span>
+                </div>
               </CardContent>
             </Card>
           ))}
