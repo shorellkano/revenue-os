@@ -6,7 +6,47 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
-import { Crosshair } from "lucide-react";
+import { Crosshair, Eye, EyeOff } from "lucide-react";
+
+function PasswordInput({
+  id,
+  name,
+  placeholder,
+  minLength,
+  "data-testid": testId,
+}: {
+  id: string;
+  name: string;
+  placeholder?: string;
+  minLength?: number;
+  "data-testid"?: string;
+}) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <Input
+        id={id}
+        name={name}
+        type={show ? "text" : "password"}
+        required
+        minLength={minLength}
+        placeholder={placeholder ?? "••••••••"}
+        data-testid={testId}
+        className="pr-10"
+      />
+      <button
+        type="button"
+        onClick={() => setShow((v) => !v)}
+        className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground transition-colors"
+        tabIndex={-1}
+        aria-label={show ? "Hide password" : "Show password"}
+        data-testid={`${testId ?? id}-toggle`}
+      >
+        {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </button>
+    </div>
+  );
+}
 
 export default function Auth() {
   const { signIn, signUp } = useAuth();
@@ -49,7 +89,6 @@ export default function Auth() {
       className="min-h-screen flex flex-col items-center justify-center p-4 gap-8"
       style={{ background: "linear-gradient(160deg, hsl(219 47% 8%) 0%, hsl(217 40% 11%) 50%, hsl(210 35% 9%) 100%)" }}
     >
-      {/* Brand header — mirrors the logo's icon + wordmark style */}
       <div className="flex flex-col items-center gap-4">
         <div
           className="flex h-16 w-16 items-center justify-center rounded-2xl"
@@ -76,21 +115,34 @@ export default function Auth() {
               <TabsTrigger value="signin">Sign In</TabsTrigger>
               <TabsTrigger value="signup">Sign Up</TabsTrigger>
             </TabsList>
+
             <TabsContent value="signin">
               <form onSubmit={handleSignIn} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="signin-email">Email</Label>
-                  <Input id="signin-email" name="email" type="email" required placeholder="you@company.com" data-testid="input-email" />
+                  <Input
+                    id="signin-email"
+                    name="email"
+                    type="email"
+                    required
+                    placeholder="you@company.com"
+                    data-testid="input-email"
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="signin-password">Password</Label>
-                  <Input id="signin-password" name="password" type="password" required placeholder="••••••••" data-testid="input-password" />
+                  <PasswordInput
+                    id="signin-password"
+                    name="password"
+                    data-testid="input-password"
+                  />
                 </div>
                 <Button type="submit" className="w-full" disabled={loading} data-testid="button-submit">
                   {loading ? "Signing in…" : "Sign In"}
                 </Button>
               </form>
             </TabsContent>
+
             <TabsContent value="signup">
               <form onSubmit={handleSignUp} className="space-y-4">
                 <div className="space-y-2">
@@ -103,7 +155,13 @@ export default function Auth() {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="signup-password">Password</Label>
-                  <Input id="signup-password" name="password" type="password" required minLength={6} placeholder="Min 6 characters" />
+                  <PasswordInput
+                    id="signup-password"
+                    name="password"
+                    placeholder="Min 6 characters"
+                    minLength={6}
+                    data-testid="input-signup-password"
+                  />
                 </div>
                 <Button type="submit" className="w-full" disabled={loading}>
                   {loading ? "Creating account…" : "Create Account"}
