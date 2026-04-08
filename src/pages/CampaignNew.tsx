@@ -112,7 +112,6 @@ export default function CampaignNew() {
       icp_definition: icpValue || (form.get("icp_definition") as string) || null,
       daily_limit: parseInt(form.get("daily_limit") as string) || defaultLimits[platformVal] || 50,
       start_date: (form.get("start_date") as string) || null,
-      end_date: (form.get("end_date") as string) || null,
       signup_target: parseInt(form.get("signup_target") as string) || 0,
       created_by: user?.id,
     });
@@ -316,15 +315,9 @@ export default function CampaignNew() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="start-date">Start Date</Label>
-                <Input id="start-date" name="start_date" type="date" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="end-date">End Date</Label>
-                <Input id="end-date" name="end_date" type="date" />
-              </div>
+            <div className="space-y-2">
+              <Label htmlFor="start-date">Start Date</Label>
+              <Input id="start-date" name="start_date" type="date" />
             </div>
 
             <div className="flex gap-3 pt-2">
