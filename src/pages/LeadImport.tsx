@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -79,6 +79,25 @@ const PLATFORM_PROFILE_URL: Record<string, (h: string) => string> = {
   twitter: (h) => `https://twitter.com/${h.replace(/^@/, "")}`,
 };
 
+/**
+ * Extract a plain username from a profile URL or @handle input.
+ * Supports Instagram, TikTok, LinkedIn, Twitter, and bare handles.
+ */
+function extractHandle(input: string): string {
+  const raw = input.trim();
+  if (!raw) return "";
+  try {
+    if (raw.startsWith("http") || raw.includes(".com/")) {
+      const url = new URL(raw.startsWith("http") ? raw : `https://${raw}`);
+      const parts = url.pathname.split("/").filter(Boolean);
+      // Remove @ prefix from path segments (TikTok uses /@username)
+      const segment = parts[parts.length - 1]?.replace(/^@/, "") || "";
+      if (segment) return segment;
+    }
+  } catch {}
+  return raw.replace(/^@/, "");
+}
+
 export default function LeadImport() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [selectedCampaign, setSelectedCampaign] = useState<string>("");
@@ -95,6 +114,8 @@ export default function LeadImport() {
   const [qaCampaign, setQaCampaign] = useState("");
   const [qaAdding, setQaAdding] = useState(false);
   const [qaLastAdded, setQaLastAdded] = useState<{ handle: string; score: number; status: string } | null>(null);
+  const [qaDuplicate, setQaDuplicate] = useState<string | null>(null);
+  const dupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     supabase.from("campaigns").select("*, brands(name, id)").then(({ data }) => {
@@ -105,6 +126,28 @@ export default function LeadImport() {
     });
   }, []);
 
+  // Live duplicate check: fires 500ms after the user stops typing handle or changes campaign
+  useEffect(() => {
+    const cleanHandle = extractHandle(qaHandle);
+    if (!cleanHandle || !qaCampaign) { setQaDuplicate(null); return; }
+    if (dupTimerRef.current) clearTimeout(dupTimerRef.current);
+    dupTimerRef.current = setTimeout(async () => {
+      const { data } = await supabase
+        .from("leads")
+        .select("id, full_name, status")
+        .eq("handle", cleanHandle)
+        .eq("campaign_id", qaCampaign)
+        .maybeSingle();
+      if (data) {
+        const label = data.full_name ? `${data.full_name} (@${cleanHandle})` : `@${cleanHandle}`;
+        setQaDuplicate(`${label} is already in this campaign.`);
+      } else {
+        setQaDuplicate(null);
+      }
+    }, 500);
+    return () => { if (dupTimerRef.current) clearTimeout(dupTimerRef.current); };
+  }, [qaHandle, qaCampaign]);
+
   const handleQuickAdd = async () => {
     if (!qaCampaign || !qaHandle.trim()) {
       toast({ title: "Handle and campaign required", variant: "destructive" });
@@ -112,7 +155,7 @@ export default function LeadImport() {
     }
     setQaAdding(true);
     const campaign = campaigns.find((c) => c.id === qaCampaign)!;
-    const cleanHandle = qaHandle.trim().replace(/^@/, "");
+    const cleanHandle = extractHandle(qaHandle);
     const leadData = {
       handle: cleanHandle,
       full_name: qaName.trim() || null,
@@ -150,6 +193,7 @@ export default function LeadImport() {
       setQaHandle("");
       setQaName("");
       setQaNotes("");
+      setQaDuplicate(null);
       toast({ title: `@${cleanHandle} added`, description: `Score: ${score} → ${status === "QUAL" ? "Auto-Qualified ✓" : status === "HREV" ? "Needs Review" : "Discovered"}` });
     }
     setQaAdding(false);
@@ -326,12 +370,25 @@ export default function LeadImport() {
             <div className="space-y-2">
               <Label>Handle <span className="text-destructive">*</span></Label>
               <Input
-                placeholder="@username or username"
+                placeholder="@username, or paste a profile URL"
                 value={qaHandle}
                 onChange={(e) => setQaHandle(e.target.value)}
+                onBlur={(e) => {
+                  const cleaned = extractHandle(e.target.value);
+                  if (cleaned !== e.target.value.replace(/^@/, "")) setQaHandle(cleaned);
+                }}
                 onKeyDown={(e) => e.key === "Enter" && handleQuickAdd()}
                 data-testid="input-qa-handle"
+                className={qaDuplicate ? "border-amber-400 focus-visible:ring-amber-400" : ""}
               />
+              {qaHandle && extractHandle(qaHandle) !== qaHandle.trim().replace(/^@/, "") && (
+                <p className="text-xs text-muted-foreground">Will be saved as: <span className="font-medium text-foreground">@{extractHandle(qaHandle)}</span></p>
+              )}
+              {qaDuplicate && (
+                <p className="text-xs text-amber-600 font-medium flex items-center gap-1">
+                  Already in pipeline: {qaDuplicate}
+                </p>
+              )}
             </div>
           </div>
           <div className="space-y-2">
