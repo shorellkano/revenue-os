@@ -40,14 +40,18 @@ function getStoredSignupLink(brandId: string): string {
 }
 
 function resolveTokens(text: string, lead: Lead, campaign: Campaign, brand: Brand, senderName?: string): string {
-  const firstName = lead.full_name ? lead.full_name.split(" ")[0] : "@" + lead.handle;
+  const firstName = lead.full_name
+    ? lead.full_name.split(" ")[0]
+    : lead.handle ? lead.handle.replace(/^@/, "") : "there";
   const storedLink = getStoredSignupLink(brand.id);
   const signupLink = storedLink || `[Set your signup link in Settings]`;
-  const productSignal = lead.notes?.trim() || "[your recent work]";
+  const rawSignal = lead.notes?.trim() || "[your recent work]";
+  const productSignal = rawSignal.charAt(0).toLowerCase() + rawSignal.slice(1);
   const resolvedSender = senderName || "The Team";
+  const platformLabel = campaign.platform.charAt(0).toUpperCase() + campaign.platform.slice(1);
   return text
     .replace(/\{\{first_name\}\}/gi, firstName)
-    .replace(/\{\{platform\}\}/gi, campaign.platform)
+    .replace(/\{\{platform\}\}/gi, platformLabel)
     .replace(/\{\{product_signal\}\}/gi, productSignal)
     .replace(/\{\{brand_name\}\}/gi, brand.name)
     .replace(/\{\{signup_link\}\}/gi, signupLink)

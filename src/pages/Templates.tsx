@@ -261,8 +261,6 @@ export default function Templates() {
       ) : (
         <div className="space-y-8">
           {(["day1", "day3", "day7"] as const).map((type) => {
-            const variantA = grouped[type].find((t) => (t.variant || "A") === "A");
-            const variantB = grouped[type].find((t) => t.variant === "B");
             return (
               <div key={type}>
                 <div className="flex items-center justify-between mb-3">
@@ -283,22 +281,31 @@ export default function Templates() {
                       Create one
                     </button>
                   </div>
-                ) : (
-                  <Tabs defaultValue={variantA ? "A" : "B"} className="w-full">
+                ) : (() => {
+                  const aGroup = grouped[type].filter((t) => (t.variant || "A") === "A");
+                  const bGroup = grouped[type].filter((t) => t.variant === "B");
+                  const hasDuplicates = aGroup.length > 1 || bGroup.length > 1;
+                  const defaultTab = aGroup.length > 0 ? "A" : "B";
+                  return (
+                  <Tabs defaultValue={defaultTab} className="w-full">
                     <TabsList className="mb-3">
-                      <TabsTrigger value="A" disabled={!variantA} data-testid={`tab-variant-A-${type}`}>
-                        Variant A {!variantA && <span className="ml-1 text-muted-foreground text-xs">(none)</span>}
+                      <TabsTrigger value="A" disabled={aGroup.length === 0} data-testid={`tab-variant-A-${type}`}>
+                        Variant A {aGroup.length === 0 && <span className="ml-1 text-muted-foreground text-xs">(none)</span>}
+                        {aGroup.length > 1 && <span className="ml-1 text-xs text-destructive font-semibold">({aGroup.length} duplicates)</span>}
                       </TabsTrigger>
-                      <TabsTrigger value="B" disabled={!variantB} data-testid={`tab-variant-B-${type}`}>
-                        Variant B {!variantB && <span className="ml-1 text-muted-foreground text-xs">(none)</span>}
+                      <TabsTrigger value="B" disabled={bGroup.length === 0} data-testid={`tab-variant-B-${type}`}>
+                        Variant B {bGroup.length === 0 && <span className="ml-1 text-muted-foreground text-xs">(none)</span>}
+                        {bGroup.length > 1 && <span className="ml-1 text-xs text-destructive font-semibold">({bGroup.length} duplicates)</span>}
                       </TabsTrigger>
                     </TabsList>
-                    {[variantA, variantB].map((t) => {
-                      if (!t) return null;
-                      const v = t.variant || "A";
-                      return (
-                        <TabsContent key={t.id} value={v}>
+                    {hasDuplicates && (
+                      <p className="text-xs text-destructive mb-2 font-medium">Duplicate templates found. Delete the wrong one below.</p>
+                    )}
+                    <TabsContent value="A">
+                      <div className="space-y-3">
+                        {aGroup.map((t) => (
                           <TemplateCard
+                            key={t.id}
                             template={t}
                             approving={approving === t.id}
                             deleting={deletingId === t.id}
@@ -310,11 +317,34 @@ export default function Templates() {
                             onCancelDelete={() => setConfirmDeleteId(null)}
                             onConfirmDelete={() => handleDelete(t.id)}
                           />
-                        </TabsContent>
-                      );
-                    })}
+                        ))}
+                        {aGroup.length === 0 && <p className="text-xs text-muted-foreground text-center py-4">No Variant A template yet.</p>}
+                      </div>
+                    </TabsContent>
+                    <TabsContent value="B">
+                      <div className="space-y-3">
+                        {bGroup.map((t) => (
+                          <TemplateCard
+                            key={t.id}
+                            template={t}
+                            approving={approving === t.id}
+                            deleting={deletingId === t.id}
+                            confirmingDelete={confirmDeleteId === t.id}
+                            onApprove={() => handleApprove(t)}
+                            onEdit={() => openEdit(t)}
+                            onToggleActive={() => handleToggleActive(t)}
+                            onRequestDelete={() => setConfirmDeleteId(t.id)}
+                            onCancelDelete={() => setConfirmDeleteId(null)}
+                            onConfirmDelete={() => handleDelete(t.id)}
+                          />
+                        ))}
+                        {bGroup.length === 0 && <p className="text-xs text-muted-foreground text-center py-4">No Variant B template yet.</p>}
+                      </div>
+                    </TabsContent>
                   </Tabs>
-                )}
+                  );
+                })()
+                }
               </div>
             );
           })}
