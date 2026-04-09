@@ -426,11 +426,11 @@ export default function Templates() {
                   ))}
                 </div>
                 <p className="text-xs text-muted-foreground mb-1">
-                  Tip: use <code className="font-mono bg-muted px-0.5 rounded">{"{{product_signal}}"}</code> after "I noticed" - it fills from the lead's Notes field. Write notes as a noun phrase, e.g. "your 5x5 luxury wig post", not "Love your wig".
+                  Tip: place <code className="font-mono bg-muted px-0.5 rounded">{"{{product_signal}}"}</code> as its own sentence - it fills from the lead's Notes field verbatim. Write notes as a complete compliment, e.g. "Love your 5x5 luxury wig post!" so it reads naturally in the DM.
                 </p>
                 <Textarea
                   ref={bodyRef}
-                  placeholder="Hey {{first_name}}, I noticed {{product_signal}}. We built {{brand_name}} for exactly that..."
+                  placeholder="Hey {{first_name}}, {{product_signal}} Here's the truth: while you're manually answering DMs, your competitors are closing on autopilot..."
                   value={form.body}
                   onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))}
                   className="min-h-[140px] font-mono text-sm"

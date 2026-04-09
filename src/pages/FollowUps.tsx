@@ -45,8 +45,7 @@ function resolveTokens(text: string, lead: Lead, campaign: Campaign, brand: Bran
     : lead.handle ? lead.handle.replace(/^@/, "") : "there";
   const storedLink = getStoredSignupLink(brand.id);
   const signupLink = storedLink || `[Set your signup link in Settings]`;
-  const rawSignal = lead.notes?.trim() || "[your recent work]";
-  const productSignal = rawSignal.charAt(0).toLowerCase() + rawSignal.slice(1);
+  const productSignal = lead.notes?.trim() || "[your recent work]";
   const resolvedSender = senderName || "The Team";
   const platformLabel = campaign.platform.charAt(0).toUpperCase() + campaign.platform.slice(1);
   return text

@@ -360,7 +360,7 @@ export default function Pipeline() {
                     <Textarea
                       value={editForm.notes}
                       onChange={(e) => setEditForm((f) => ({ ...f, notes: e.target.value }))}
-                      placeholder="e.g. your 5x5 luxury donor unit post  (write as a noun phrase, not a sentence - no 'Love your...')"
+                      placeholder="e.g. Love your 5x5 luxury donor unit post! (write a complete compliment - this becomes {{product_signal}} in the DM)"
                       rows={3}
                       data-testid="input-lead-notes"
                     />
