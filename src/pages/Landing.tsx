@@ -1,47 +1,52 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Navigate } from "react-router-dom";
-import {
-  Zap, BarChart3, Send, Users, CheckCircle, ArrowRight,
-  ShoppingBag, Clock, MessageSquareX, TrendingUp,
-} from "lucide-react";
+import { ArrowRight, CheckCircle, Search, UserCheck, Send, CalendarClock, BarChart3 } from "lucide-react";
 
-const features = [
+const opshelmLogo = "/opshelm-logo-full.png";
+
+const layers = [
   {
-    icon: Users,
-    title: "Lead Pipeline",
-    desc: "Add leads one by one as you find them on Instagram or TikTok. Each lead is auto-scored and routed instantly — no spreadsheet needed.",
+    icon: Search,
+    step: "01",
+    title: "Lead Discovery",
+    desc: "Find the right people on Instagram, TikTok, LinkedIn and email. Bulk paste usernames, import a CSV, or use guided workflows per platform. Duplicate detection prevents double-outreach across brands.",
+  },
+  {
+    icon: UserCheck,
+    step: "02",
+    title: "Lead Qualification",
+    desc: "Every imported lead is auto-scored against your ICP signals. High scorers go straight to outreach. Borderline leads go to a human review queue. Low-quality leads are archived automatically.",
   },
   {
     icon: Send,
+    step: "03",
     title: "Personalised Outreach",
-    desc: "Day 1 DMs are generated automatically for every lead with their name, what caught your eye, and your signup link already filled in. You just copy and send.",
+    desc: "Build message templates once with dynamic tokens — first name, product signal, signup link, sender name. Approve the template, and the system generates a personalised DM for every lead in the queue.",
   },
   {
-    icon: Zap,
-    title: "Automated Follow-ups",
-    desc: "Day 3 and Day 7 follow-up messages queue up automatically after each outreach. Never lose a lead because you forgot to follow up.",
+    icon: CalendarClock,
+    step: "04",
+    title: "Follow-up Orchestration",
+    desc: "Day 3 and Day 7 follow-up sequences queue automatically after every initial outreach. If a lead replies, all further messages pause. Most conversions happen in the follow-ups — this is where the system pays for itself.",
   },
   {
     icon: BarChart3,
-    title: "Sales Analytics",
-    desc: "Track how many leads are in each stage, how many DMs have been sent, and which campaigns are converting — all in one dashboard.",
+    step: "05",
+    title: "Conversion Analytics",
+    desc: "Track every lead across all 9 pipeline stages. See response rates, conversion rates, and messages sent vs daily limits — per brand and per campaign — from a single dashboard.",
   },
 ];
 
-const pains = [
-  { icon: MessageSquareX, text: 'Answering "how much?" and "is this available?" all day' },
-  { icon: Clock, text: "Sending product images one by one to every interested person" },
-  { icon: ShoppingBag, text: "Time wasters who ask but never buy" },
-  { icon: TrendingUp, text: "No system to track who you've messaged or follow up with" },
+const icpPoints = [
+  "You're a founder running 1–4 brands and doing outreach manually with no real system",
+  "You're targeting Instagram sellers, TikTok creators, LinkedIn professionals, or cold email lists",
+  "You want personalized, human-approved outreach — not a bot that blasts 1,000 people",
+  "Your team is small (1–3 people) and you need one tool that scales across all your brands",
+  "You're building in Africa and you know distribution — not product — is the hardest part",
 ];
 
-const icpPoints = [
-  "You sell physical products on Instagram or TikTok — wigs, clothes, thrift, bags, shoes, food",
-  "You currently take orders through DMs or WhatsApp and it's becoming unmanageable",
-  "You want a free storefront where customers browse, pick, and pay — without the back-and-forth",
-  "You're a founder or solo operator who needs a system, not just another app",
-];
+const brands = ["Storvo", "ZebraLink Card", "Savvi", "BrandVerse Legacy"];
 
 export default function Landing() {
   const { user, loading } = useAuth();
@@ -49,19 +54,15 @@ export default function Landing() {
   if (user) return <Navigate to="/dashboard" replace />;
 
   return (
-    <div className="min-h-screen bg-[#0d1117] text-white">
+    <div className="min-h-screen text-white" style={{ background: "#0d1520" }}>
 
       {/* Nav */}
-      <header className="border-b border-white/10 px-6 py-4 flex items-center justify-between max-w-6xl mx-auto">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-cyan-500 flex items-center justify-center">
-            <Zap className="w-4 h-4 text-white" />
-          </div>
-          <span className="font-bold text-lg tracking-tight">OpsHelm OS</span>
-        </div>
+      <header className="border-b border-white/10 px-6 py-3 flex items-center justify-between max-w-6xl mx-auto">
+        <img src={opshelmLogo} alt="OpsHelm OS" className="h-10 w-auto" draggable={false} />
         <Link
           to="/auth"
-          className="text-sm font-medium bg-cyan-500 hover:bg-cyan-400 text-white px-4 py-2 rounded-lg transition-colors"
+          className="text-sm font-semibold px-5 py-2 rounded-lg transition-colors"
+          style={{ background: "#3ab4d4", color: "#fff" }}
         >
           Sign In
         </Link>
@@ -69,76 +70,92 @@ export default function Landing() {
 
       {/* Hero */}
       <section className="max-w-4xl mx-auto px-6 pt-24 pb-20 text-center">
-        <div className="inline-flex items-center gap-2 bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-xs font-medium px-3 py-1.5 rounded-full mb-6">
-          <Zap className="w-3 h-3" /> Built for social commerce founders
+        <div
+          className="inline-flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-full mb-6 border"
+          style={{ background: "rgba(58,180,212,0.1)", borderColor: "rgba(58,180,212,0.3)", color: "#3ab4d4" }}
+        >
+          Multi-brand · Multi-platform · Human-in-the-loop
         </div>
         <h1 className="text-4xl sm:text-5xl font-extrabold leading-tight mb-6">
-          Stop managing sales in DMs.<br />
-          <span className="text-cyan-400">Start running a real operation.</span>
+          Distribution is<br />
+          <span style={{ color: "#3ab4d4" }}>the actual product.</span>
         </h1>
-        <p className="text-lg text-white/60 max-w-2xl mx-auto mb-10">
-          OpsHelm OS is a growth operating system for Instagram and TikTok sellers. It manages your entire outreach pipeline — from finding leads to sending personalised messages and following up automatically.
+        <p className="text-lg max-w-2xl mx-auto mb-4" style={{ color: "rgba(255,255,255,0.6)" }}>
+          OpsHelm OS is the growth operating system that helps you find the right leads, send personalised outreach, and follow up automatically — across every brand, on every platform, from one dashboard.
+        </p>
+        <p className="text-sm mb-10" style={{ color: "rgba(255,255,255,0.35)" }}>
+          Currently powering: {brands.join(" · ")}
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <Link
             to="/auth"
-            className="inline-flex items-center justify-center gap-2 bg-cyan-500 hover:bg-cyan-400 text-white font-semibold px-6 py-3 rounded-lg transition-colors text-sm"
+            className="inline-flex items-center justify-center gap-2 font-semibold px-6 py-3 rounded-lg transition-colors text-sm"
+            style={{ background: "#3ab4d4", color: "#fff" }}
           >
             Get Started Free <ArrowRight className="w-4 h-4" />
           </Link>
           <a
             href="#how-it-works"
-            className="inline-flex items-center justify-center gap-2 border border-white/20 hover:border-white/40 text-white/80 font-medium px-6 py-3 rounded-lg transition-colors text-sm"
+            className="inline-flex items-center justify-center gap-2 border font-medium px-6 py-3 rounded-lg transition-colors text-sm"
+            style={{ borderColor: "rgba(255,255,255,0.2)", color: "rgba(255,255,255,0.75)" }}
           >
             See how it works
           </a>
         </div>
       </section>
 
-      {/* Pain points */}
-      <section className="bg-white/5 border-y border-white/10 py-14 px-6">
-        <div className="max-w-4xl mx-auto">
-          <p className="text-center text-white/50 text-sm uppercase tracking-widest mb-8 font-medium">Sound familiar?</p>
-          <div className="grid sm:grid-cols-2 gap-4">
-            {pains.map(({ icon: Icon, text }) => (
-              <div key={text} className="flex items-start gap-3 bg-white/5 border border-white/10 rounded-xl p-4">
-                <div className="w-8 h-8 rounded-lg bg-red-500/20 flex items-center justify-center shrink-0">
-                  <Icon className="w-4 h-4 text-red-400" />
-                </div>
-                <p className="text-sm text-white/70 leading-relaxed">{text}</p>
-              </div>
-            ))}
-          </div>
+      {/* Problem */}
+      <section className="border-y py-14 px-6" style={{ background: "rgba(255,255,255,0.03)", borderColor: "rgba(255,255,255,0.08)" }}>
+        <div className="max-w-3xl mx-auto text-center">
+          <p className="text-xs uppercase tracking-widest font-semibold mb-4" style={{ color: "rgba(255,255,255,0.4)" }}>The problem</p>
+          <h2 className="text-2xl sm:text-3xl font-bold mb-4">
+            The graveyard of African tech is full of<br className="hidden sm:block" /> well-built tools that never found their users.
+          </h2>
+          <p className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.55)" }}>
+            Most founders send one message and give up. They manage outreach in DMs, spreadsheets, and memory. There's no system tracking who's been contacted, no follow-ups firing automatically, and no way to see what's actually converting. OpsHelm OS is the system that fixes that.
+          </p>
         </div>
       </section>
 
-      {/* Features */}
-      <section id="how-it-works" className="max-w-4xl mx-auto px-6 py-20">
-        <p className="text-center text-white/50 text-sm uppercase tracking-widest mb-3 font-medium">What OpsHelm OS does</p>
-        <h2 className="text-3xl font-bold text-center mb-12">Everything in one place</h2>
-        <div className="grid sm:grid-cols-2 gap-6">
-          {features.map(({ icon: Icon, title, desc }) => (
-            <div key={title} className="bg-white/5 border border-white/10 rounded-2xl p-6 hover:border-cyan-500/40 transition-colors">
-              <div className="w-10 h-10 rounded-xl bg-cyan-500/20 flex items-center justify-center mb-4">
-                <Icon className="w-5 h-5 text-cyan-400" />
+      {/* 5 Layers */}
+      <section id="how-it-works" className="max-w-5xl mx-auto px-6 py-20">
+        <p className="text-center text-xs uppercase tracking-widest font-semibold mb-3" style={{ color: "rgba(255,255,255,0.4)" }}>The five distribution layers</p>
+        <h2 className="text-3xl font-bold text-center mb-12">Everything in one operating system</h2>
+        <div className="space-y-4">
+          {layers.map(({ icon: Icon, step, title, desc }) => (
+            <div
+              key={step}
+              className="flex items-start gap-5 rounded-2xl p-6 border transition-colors"
+              style={{ background: "rgba(255,255,255,0.03)", borderColor: "rgba(255,255,255,0.08)" }}
+            >
+              <div
+                className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                style={{ background: "rgba(58,180,212,0.15)" }}
+              >
+                <Icon className="w-5 h-5" style={{ color: "#3ab4d4" }} />
               </div>
-              <h3 className="font-semibold text-base mb-2">{title}</h3>
-              <p className="text-sm text-white/60 leading-relaxed">{desc}</p>
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-xs font-bold" style={{ color: "#3ab4d4" }}>{step}</span>
+                  <h3 className="font-semibold text-sm">{title}</h3>
+                </div>
+                <p className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.55)" }}>{desc}</p>
+              </div>
             </div>
           ))}
         </div>
       </section>
 
       {/* ICP */}
-      <section className="bg-white/5 border-y border-white/10 py-16 px-6">
+      <section className="border-y py-16 px-6" style={{ background: "rgba(255,255,255,0.03)", borderColor: "rgba(255,255,255,0.08)" }}>
         <div className="max-w-3xl mx-auto">
-          <p className="text-center text-white/50 text-sm uppercase tracking-widest mb-3 font-medium">Who it's built for</p>
+          <p className="text-center text-xs uppercase tracking-widest font-semibold mb-3" style={{ color: "rgba(255,255,255,0.4)" }}>Who it's built for</p>
           <h2 className="text-3xl font-bold text-center mb-10">This is for you if…</h2>
           <ul className="space-y-4">
             {icpPoints.map((point) => (
               <li key={point} className="flex items-start gap-3">
-                <CheckCircle className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
-                <p className="text-white/70 text-sm leading-relaxed">{point}</p>
+                <CheckCircle className="w-5 h-5 shrink-0 mt-0.5" style={{ color: "#3ab4d4" }} />
+                <p className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.65)" }}>{point}</p>
               </li>
             ))}
           </ul>
@@ -147,19 +164,20 @@ export default function Landing() {
 
       {/* CTA */}
       <section className="max-w-3xl mx-auto px-6 py-24 text-center">
-        <h2 className="text-3xl font-bold mb-4">Ready to run your outreach like a pro?</h2>
-        <p className="text-white/60 mb-8 text-sm">Free to sign up. No credit card. Set up in minutes.</p>
+        <h2 className="text-3xl font-bold mb-3">Control your growth engine.</h2>
+        <p className="text-sm mb-8" style={{ color: "rgba(255,255,255,0.5)" }}>Free to get started. No credit card required.</p>
         <Link
           to="/auth"
-          className="inline-flex items-center gap-2 bg-cyan-500 hover:bg-cyan-400 text-white font-semibold px-8 py-3.5 rounded-lg transition-colors"
+          className="inline-flex items-center gap-2 font-semibold px-8 py-3.5 rounded-lg transition-colors"
+          style={{ background: "#3ab4d4", color: "#fff" }}
         >
           Get Started Free <ArrowRight className="w-4 h-4" />
         </Link>
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-white/10 py-6 px-6 text-center text-white/30 text-xs">
-        © {new Date().getFullYear()} OpsHelm OS. Built for social commerce founders.
+      <footer className="border-t py-6 px-6 text-center text-xs" style={{ borderColor: "rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.25)" }}>
+        © {new Date().getFullYear()} OpsHelm OS — control your growth engine.
       </footer>
 
     </div>
