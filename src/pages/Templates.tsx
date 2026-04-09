@@ -237,6 +237,9 @@ export default function Templates() {
     addDeletedId(id);
     setTemplates((prev) => prev.filter((t) => t.id !== id));
     supabase.from("templates").delete().eq("id", id).then(() => {});
+    // Sync deleted list to Supabase so it works on all devices/browsers
+    const allDeleted = [...getDeletedIds()];
+    supabase.auth.updateUser({ data: { deleted_template_ids: allDeleted } }).then(() => {});
     toast({ title: "Template deleted" });
     setDeletingId(null);
     setConfirmDeleteId(null);

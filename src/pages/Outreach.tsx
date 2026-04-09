@@ -157,13 +157,23 @@ export default function Outreach() {
   const [schedulePending, setSchedulePending] = useState(0);
   const scheduleSlots = buildScheduleSlots();
 
-  // Sync signup links from Supabase user_metadata to localStorage so they work on any device
+  // Sync signup links + deleted template IDs from Supabase user_metadata to localStorage
   useEffect(() => {
     const links = user?.user_metadata?.signup_links as Record<string, string> | undefined;
     if (links && Object.keys(links).length) {
       try {
         const existing = JSON.parse(localStorage.getItem("opshelm_signup_links") || "{}");
         localStorage.setItem("opshelm_signup_links", JSON.stringify({ ...existing, ...links }));
+      } catch {}
+    }
+    const deletedFromMeta = user?.user_metadata?.deleted_template_ids as string[] | undefined;
+    if (deletedFromMeta && deletedFromMeta.length) {
+      try {
+        const existing = JSON.parse(localStorage.getItem("opshelm_deleted_templates") || "[]") as string[];
+        const merged = [...new Set([...existing, ...deletedFromMeta])];
+        localStorage.setItem("opshelm_deleted_templates", JSON.stringify(merged));
+        // Re-fetch templates now that deleted list is updated
+        if (selectedCampaign) fetchTemplates(selectedCampaign);
       } catch {}
     }
   }, [user]);
