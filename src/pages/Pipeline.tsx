@@ -4,9 +4,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Kanban, User, ChevronRight, Download } from "lucide-react";
+import { Kanban, User, ChevronRight, Download, Pencil, Check, X } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import type { Tables, Enums } from "@/integrations/supabase/types";
 import { Constants } from "@/integrations/supabase/types";
@@ -86,6 +89,10 @@ export default function Pipeline() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [editForm, setEditForm] = useState({ full_name: "", handle: "", notes: "", score: 0 });
+  const [saving, setSaving] = useState(false);
+  const [bulkQualifying, setBulkQualifying] = useState(false);
 
   const fetchLeads = useCallback(async () => {
     setLoading(true);
@@ -129,6 +136,55 @@ export default function Pipeline() {
     setLeads((prev) => prev.map((l) => l.id === leadId ? { ...l, ...updates } : l));
     setSelectedLead((prev) => prev?.id === leadId ? { ...prev, ...updates } : prev);
   };
+
+  function openEdit(lead: Lead) {
+    setEditForm({
+      full_name: lead.full_name || "",
+      handle: lead.handle || "",
+      notes: lead.notes || "",
+      score: lead.score ?? 0,
+    });
+    setEditing(true);
+  }
+
+  async function handleSaveEdit() {
+    if (!selectedLead) return;
+    setSaving(true);
+    const payload = {
+      full_name: editForm.full_name || null,
+      handle: editForm.handle || null,
+      notes: editForm.notes || null,
+      score: Number(editForm.score),
+    };
+    const { error } = await supabase.from("leads").update(payload).eq("id", selectedLead.id);
+    if (error) {
+      toast({ title: "Error saving", description: error.message, variant: "destructive" });
+    } else {
+      const updated = { ...selectedLead, ...payload };
+      setLeads((prev) => prev.map((l) => l.id === selectedLead.id ? updated : l));
+      setSelectedLead(updated);
+      setEditing(false);
+      toast({ title: "Lead updated" });
+    }
+    setSaving(false);
+  }
+
+  async function handleBulkQualify() {
+    const discLeads = leads.filter((l) => l.status === "DISC");
+    if (discLeads.length === 0) return;
+    setBulkQualifying(true);
+    const { error } = await supabase
+      .from("leads")
+      .update({ status: "QUAL" as Enums<"lead_status"> })
+      .in("id", discLeads.map((l) => l.id));
+    if (error) {
+      toast({ title: "Error qualifying leads", description: error.message, variant: "destructive" });
+    } else {
+      toast({ title: `${discLeads.length} leads moved to Qualified` });
+      fetchLeads();
+    }
+    setBulkQualifying(false);
+  }
 
   const handleExport = () => {
     if (leads.length === 0) {
@@ -197,6 +253,18 @@ export default function Pipeline() {
                         {stageLeads.length}
                       </Badge>
                     </div>
+                    {stage === "DISC" && stageLeads.length > 0 && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="w-full h-7 text-xs mb-2"
+                        onClick={handleBulkQualify}
+                        disabled={bulkQualifying}
+                        data-testid="button-qualify-all-discovered"
+                      >
+                        {bulkQualifying ? "Moving..." : `Qualify All (${stageLeads.length})`}
+                      </Button>
+                    )}
                     <div className="space-y-2 max-h-[60vh] overflow-y-auto">
                       {stageLeads.map((lead) => (
                         <Card
@@ -240,7 +308,7 @@ export default function Pipeline() {
       )}
 
       {/* Lead Detail Dialog */}
-      <Dialog open={!!selectedLead} onOpenChange={() => setSelectedLead(null)}>
+      <Dialog open={!!selectedLead} onOpenChange={() => { setSelectedLead(null); setEditing(false); }}>
         <DialogContent className="max-w-md">
           {selectedLead && (
             <>
@@ -250,79 +318,142 @@ export default function Pipeline() {
                   {selectedLead.full_name || selectedLead.handle || "Unknown Lead"}
                 </DialogTitle>
               </DialogHeader>
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div>
-                    <p className="text-muted-foreground text-xs">Handle</p>
-                    <p className="font-medium">@{selectedLead.handle || "-"}</p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground text-xs">Platform</p>
-                    <p className="font-medium capitalize">{selectedLead.platform}</p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground text-xs">Score</p>
-                    <p className="font-medium">{selectedLead.score ?? 0}/10</p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground text-xs">Status</p>
-                    <Badge variant="secondary" className="text-xs">{stageLabels[selectedLead.status]}</Badge>
-                  </div>
-                  {selectedLead.company_name && (
-                    <div className="col-span-2">
-                      <p className="text-muted-foreground text-xs">Company</p>
-                      <p className="font-medium">{selectedLead.company_name}</p>
-                    </div>
-                  )}
-                  {selectedLead.notes && (
-                    <div className="col-span-2">
-                      <p className="text-muted-foreground text-xs">Notes</p>
-                      <p className="text-sm">{selectedLead.notes}</p>
-                    </div>
-                  )}
-                  <div>
-                    <p className="text-muted-foreground text-xs">Discovered</p>
-                    <p className="text-sm">{new Date(selectedLead.discovery_date).toLocaleDateString()}</p>
-                  </div>
-                  {selectedLead.messages_sent_count ? (
-                    <div>
-                      <p className="text-muted-foreground text-xs">Messages Sent</p>
-                      <p className="text-sm">{selectedLead.messages_sent_count}</p>
-                    </div>
-                  ) : null}
-                </div>
 
-                <div className="flex items-center gap-2 pt-2 border-t border-border">
-                  {prevStageMap[selectedLead.status] && (
+              {editing ? (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <Label className="text-xs">Full Name</Label>
+                      <Input
+                        value={editForm.full_name}
+                        onChange={(e) => setEditForm((f) => ({ ...f, full_name: e.target.value }))}
+                        placeholder="Full name"
+                        data-testid="input-lead-full-name"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">Handle</Label>
+                      <Input
+                        value={editForm.handle}
+                        onChange={(e) => setEditForm((f) => ({ ...f, handle: e.target.value.replace(/^@/, "") }))}
+                        placeholder="handle (no @)"
+                        data-testid="input-lead-handle"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Score (0-10)</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={10}
+                      value={editForm.score}
+                      onChange={(e) => setEditForm((f) => ({ ...f, score: Number(e.target.value) }))}
+                      data-testid="input-lead-score"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Notes / Product Signal</Label>
+                    <Textarea
+                      value={editForm.notes}
+                      onChange={(e) => setEditForm((f) => ({ ...f, notes: e.target.value }))}
+                      placeholder="e.g. posted a reel about growing their hair brand organically"
+                      rows={3}
+                      data-testid="input-lead-notes"
+                    />
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <Button variant="outline" size="sm" className="flex-1" onClick={() => setEditing(false)}>
+                      <X className="w-3 h-3 mr-1" /> Cancel
+                    </Button>
+                    <Button size="sm" className="flex-1" onClick={handleSaveEdit} disabled={saving}>
+                      <Check className="w-3 h-3 mr-1" /> {saving ? "Saving..." : "Save Changes"}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3 text-sm">
+                    <div>
+                      <p className="text-muted-foreground text-xs">Handle</p>
+                      <p className="font-medium">@{selectedLead.handle || "-"}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground text-xs">Platform</p>
+                      <p className="font-medium capitalize">{selectedLead.platform}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground text-xs">Score</p>
+                      <p className="font-medium">{selectedLead.score ?? 0}/10</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground text-xs">Status</p>
+                      <Badge variant="secondary" className="text-xs">{stageLabels[selectedLead.status]}</Badge>
+                    </div>
+                    {selectedLead.company_name && (
+                      <div className="col-span-2">
+                        <p className="text-muted-foreground text-xs">Company</p>
+                        <p className="font-medium">{selectedLead.company_name}</p>
+                      </div>
+                    )}
+                    {selectedLead.notes && (
+                      <div className="col-span-2">
+                        <p className="text-muted-foreground text-xs">Notes / Product Signal</p>
+                        <p className="text-sm">{selectedLead.notes}</p>
+                      </div>
+                    )}
+                    <div>
+                      <p className="text-muted-foreground text-xs">Discovered</p>
+                      <p className="text-sm">{new Date(selectedLead.discovery_date).toLocaleDateString()}</p>
+                    </div>
+                    {selectedLead.messages_sent_count ? (
+                      <div>
+                        <p className="text-muted-foreground text-xs">Messages Sent</p>
+                        <p className="text-sm">{selectedLead.messages_sent_count}</p>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-2 border-t border-border flex-wrap">
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => handleStatusChange(selectedLead.id, prevStageMap[selectedLead.status]!)}
+                      onClick={() => openEdit(selectedLead)}
+                      data-testid="button-edit-lead"
                     >
-                      ← {stageLabels[prevStageMap[selectedLead.status]!]}
+                      <Pencil className="w-3 h-3 mr-1" /> Edit
                     </Button>
-                  )}
-                  <div className="flex-1" />
-                  {nextStageMap[selectedLead.status] && (
-                    <Button
-                      size="sm"
-                      onClick={() => handleStatusChange(selectedLead.id, nextStageMap[selectedLead.status]!)}
-                    >
-                      {stageLabels[nextStageMap[selectedLead.status]!]} <ChevronRight className="h-4 w-4 ml-1" />
-                    </Button>
-                  )}
-                  {selectedLead.status !== "ARCH" && selectedLead.status !== "CONV" && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-destructive hover:text-destructive"
-                      onClick={() => handleStatusChange(selectedLead.id, "ARCH")}
-                    >
-                      Archive
-                    </Button>
-                  )}
+                    {prevStageMap[selectedLead.status] && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleStatusChange(selectedLead.id, prevStageMap[selectedLead.status]!)}
+                      >
+                        ← {stageLabels[prevStageMap[selectedLead.status]!]}
+                      </Button>
+                    )}
+                    <div className="flex-1" />
+                    {nextStageMap[selectedLead.status] && (
+                      <Button
+                        size="sm"
+                        onClick={() => handleStatusChange(selectedLead.id, nextStageMap[selectedLead.status]!)}
+                      >
+                        {stageLabels[nextStageMap[selectedLead.status]!]} <ChevronRight className="h-4 w-4 ml-1" />
+                      </Button>
+                    )}
+                    {selectedLead.status !== "ARCH" && selectedLead.status !== "CONV" && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-destructive hover:text-destructive"
+                        onClick={() => handleStatusChange(selectedLead.id, "ARCH")}
+                      >
+                        Archive
+                      </Button>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           )}
         </DialogContent>
