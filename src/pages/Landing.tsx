@@ -1,9 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { ArrowRight, CheckCircle, Search, UserCheck, Send, CalendarClock, BarChart3 } from "lucide-react";
-
-const opshelmLogo = "/opshelm-logo-full.png";
+import { ArrowRight, CheckCircle, Search, UserCheck, Send, CalendarClock, BarChart3, Crosshair } from "lucide-react";
 
 const cyclingPhrases = ["Multi-brand", "Multi-platform", "Human-in-the-loop"];
 
@@ -74,12 +72,21 @@ export default function Landing() {
 
       {/* Nav */}
       <header className="border-b border-white/10 px-6 py-4 flex items-center justify-between max-w-6xl mx-auto">
-        <img
-          src={opshelmLogo}
-          alt="OpsHelm OS"
-          className="h-16 w-auto"
-          draggable={false}
-        />
+        <div className="flex items-center gap-3">
+          <div
+            className="flex h-11 w-11 items-center justify-center rounded-2xl shrink-0"
+            style={{ background: "hsl(195 68% 45%)" }}
+          >
+            <Crosshair className="h-6 w-6 text-white" strokeWidth={1.5} />
+          </div>
+          <div>
+            <div className="text-2xl font-bold tracking-tight leading-none">
+              <span className="text-white">Ops</span>
+              <span style={{ color: "hsl(195 68% 65%)" }}>Helm OS</span>
+            </div>
+            <p className="text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.4)" }}>control your growth engine.</p>
+          </div>
+        </div>
         <Link
           to="/auth"
           className="text-sm font-semibold px-5 py-2.5 rounded-lg transition-colors"
