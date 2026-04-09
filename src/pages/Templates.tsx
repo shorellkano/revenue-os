@@ -228,42 +228,59 @@ export default function Templates() {
         </div>
       ) : (
         <div className="space-y-8">
-          {(["day1", "day3", "day7"] as const).map((type) => (
-            <div key={type}>
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-                  {TYPE_LABELS[type]}
-                </h2>
-                <button
-                  className="text-xs text-primary underline hover:opacity-80"
-                  onClick={() => openCreate(type)}
-                >
-                  + New
-                </button>
-              </div>
-              {grouped[type].length === 0 ? (
-                <div className="border border-dashed rounded-xl p-6 text-center text-muted-foreground text-sm">
-                  No {TYPE_LABELS[type]} template yet.{" "}
-                  <button className="underline text-primary hover:opacity-80" onClick={() => openCreate(type)}>
-                    Create one
+          {(["day1", "day3", "day7"] as const).map((type) => {
+            const variantA = grouped[type].find((t) => (t.variant || "A") === "A");
+            const variantB = grouped[type].find((t) => t.variant === "B");
+            return (
+              <div key={type}>
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
+                    {TYPE_LABELS[type]}
+                  </h2>
+                  <button
+                    className="text-xs text-primary underline hover:opacity-80"
+                    onClick={() => openCreate(type)}
+                  >
+                    + New
                   </button>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {grouped[type].map((t) => (
-                    <TemplateCard
-                      key={t.id}
-                      template={t}
-                      approving={approving === t.id}
-                      onApprove={() => handleApprove(t)}
-                      onEdit={() => openEdit(t)}
-                      onToggleActive={() => handleToggleActive(t)}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
+                {grouped[type].length === 0 ? (
+                  <div className="border border-dashed rounded-xl p-6 text-center text-muted-foreground text-sm">
+                    No {TYPE_LABELS[type]} template yet.{" "}
+                    <button className="underline text-primary hover:opacity-80" onClick={() => openCreate(type)}>
+                      Create one
+                    </button>
+                  </div>
+                ) : (
+                  <Tabs defaultValue={variantA ? "A" : "B"} className="w-full">
+                    <TabsList className="mb-3">
+                      <TabsTrigger value="A" disabled={!variantA} data-testid={`tab-variant-A-${type}`}>
+                        Variant A {!variantA && <span className="ml-1 text-muted-foreground text-xs">(none)</span>}
+                      </TabsTrigger>
+                      <TabsTrigger value="B" disabled={!variantB} data-testid={`tab-variant-B-${type}`}>
+                        Variant B {!variantB && <span className="ml-1 text-muted-foreground text-xs">(none)</span>}
+                      </TabsTrigger>
+                    </TabsList>
+                    {[variantA, variantB].map((t) => {
+                      if (!t) return null;
+                      const v = t.variant || "A";
+                      return (
+                        <TabsContent key={t.id} value={v}>
+                          <TemplateCard
+                            template={t}
+                            approving={approving === t.id}
+                            onApprove={() => handleApprove(t)}
+                            onEdit={() => openEdit(t)}
+                            onToggleActive={() => handleToggleActive(t)}
+                          />
+                        </TabsContent>
+                      );
+                    })}
+                  </Tabs>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -412,7 +429,6 @@ function TemplateCard({
   onToggleActive: () => void;
 }) {
   const isApproved = !!template.approved_at;
-  const preview = (template.body || "").slice(0, 120) + ((template.body || "").length > 120 ? "…" : "");
 
   return (
     <Card
@@ -445,7 +461,7 @@ function TemplateCard({
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground leading-relaxed font-mono whitespace-pre-wrap">
-          {preview}
+          {template.body || ""}
         </p>
         {template.cta && (
           <p className="text-xs text-primary font-medium border-t pt-2">{template.cta}</p>
