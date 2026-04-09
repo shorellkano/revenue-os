@@ -4,7 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Megaphone } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { Plus, Megaphone, Zap } from "lucide-react";
 import type { Tables, Enums } from "@/integrations/supabase/types";
 
 type Campaign = Tables<"campaigns"> & { brands?: { name: string } | null };
@@ -34,15 +35,27 @@ const statusColors: Record<Enums<"campaign_status">, string> = {
 
 export default function Campaigns() {
   const navigate = useNavigate();
+  const { toast } = useToast();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [activating, setActivating] = useState<string | null>(null);
 
-  useEffect(() => {
+  function fetchCampaigns() {
     supabase
       .from("campaigns")
       .select("*, brands(name)")
       .order("created_at", { ascending: false })
       .then(({ data }) => { if (data) setCampaigns(data); });
-  }, []);
+  }
+
+  useEffect(() => { fetchCampaigns(); }, []);
+
+  async function handleActivate(id: string) {
+    setActivating(id);
+    const { error } = await supabase.from("campaigns").update({ status: "active" }).eq("id", id);
+    if (error) toast({ title: "Could not activate campaign", description: error.message, variant: "destructive" });
+    else { toast({ title: "Campaign activated" }); fetchCampaigns(); }
+    setActivating(null);
+  }
 
   const activeCampaigns = campaigns.filter((c) => c.status === "active" || c.status === "draft");
   const platformSummary = Object.entries(
@@ -167,6 +180,20 @@ export default function Campaigns() {
                 {c.icp_definition && (
                   <div className="mt-2 pt-2 border-t border-border/40">
                     <p className="text-xs text-muted-foreground line-clamp-2">{c.icp_definition}</p>
+                  </div>
+                )}
+                {c.status === "draft" && (
+                  <div className="pt-2">
+                    <Button
+                      size="sm"
+                      className="w-full h-8 text-xs bg-accent hover:bg-accent/90 text-accent-foreground"
+                      onClick={() => handleActivate(c.id)}
+                      disabled={activating === c.id}
+                      data-testid={`button-activate-campaign-${c.id}`}
+                    >
+                      <Zap className="w-3 h-3 mr-1" />
+                      {activating === c.id ? "Activating..." : "Activate Campaign"}
+                    </Button>
                   </div>
                 )}
               </CardContent>

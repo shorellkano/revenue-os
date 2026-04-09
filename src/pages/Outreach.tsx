@@ -161,7 +161,7 @@ export default function Outreach() {
   }, [selectedCampaign]);
 
   async function fetchCampaigns() {
-    const { data: camps } = await supabase.from("campaigns").select("*").eq("status", "active").order("name");
+    const { data: camps } = await supabase.from("campaigns").select("*").in("status", ["active", "draft"]).order("name");
     const { data: brnds } = await supabase.from("brands").select("*");
     if (camps) setCampaigns(camps);
     if (brnds) {
