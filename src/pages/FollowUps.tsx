@@ -304,8 +304,14 @@ export default function FollowUps() {
                 <div className="space-y-3">
                   {list.map((item) => {
                     const isEmail = item.campaign.platform === "email";
-                    const message = item.template
+                    const bodyText = item.template
                       ? resolveTokens(item.template.body, item.lead, item.campaign, item.brand, senderName)
+                      : null;
+                    const ctaText = item.template?.cta
+                      ? resolveTokens(item.template.cta, item.lead, item.campaign, item.brand, senderName)
+                      : null;
+                    const message = bodyText
+                      ? (ctaText ? `${bodyText}\n\n${ctaText}` : bodyText)
                       : null;
                     const subject = item.template?.subject
                       ? resolveTokens(item.template.subject, item.lead, item.campaign, item.brand, senderName)

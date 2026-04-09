@@ -543,7 +543,11 @@ export default function Outreach() {
         <div className="space-y-3">
           {leads.map((lead) => {
             if (!campaign || !brand || !selectedTemplate) return null;
-            const message = resolveTokens(selectedTemplate.body, lead, campaign, brand, senderName);
+            const bodyText = resolveTokens(selectedTemplate.body, lead, campaign, brand, senderName);
+            const ctaText = selectedTemplate.cta
+              ? resolveTokens(selectedTemplate.cta, lead, campaign, brand, senderName)
+              : null;
+            const message = ctaText ? `${bodyText}\n\n${ctaText}` : bodyText;
             const subject = selectedTemplate.subject
               ? resolveTokens(selectedTemplate.subject, lead, campaign, brand, senderName)
               : null;
