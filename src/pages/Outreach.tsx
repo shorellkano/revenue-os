@@ -150,6 +150,17 @@ export default function Outreach() {
   const [schedulePending, setSchedulePending] = useState(0);
   const scheduleSlots = buildScheduleSlots();
 
+  // Sync signup links from Supabase user_metadata to localStorage so they work on any device
+  useEffect(() => {
+    const links = user?.user_metadata?.signup_links as Record<string, string> | undefined;
+    if (links && Object.keys(links).length) {
+      try {
+        const existing = JSON.parse(localStorage.getItem("opshelm_signup_links") || "{}");
+        localStorage.setItem("opshelm_signup_links", JSON.stringify({ ...existing, ...links }));
+      } catch {}
+    }
+  }, [user]);
+
   useEffect(() => { fetchCampaigns(); }, []);
   useEffect(() => { fetchSchedulerPending(); }, []);
   useEffect(() => {
@@ -628,9 +639,13 @@ export default function Outreach() {
                             <Button size="sm" className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700"
                               onClick={async () => {
                                 setActionLoading((p) => ({ ...p, [lead.id]: true }));
-                                await markLeadSent(lead);
-                                toast({ title: "Marked as sent", description: `${lead.handle} moved to Outreach Done` });
-                                setActionLoading((p) => ({ ...p, [lead.id]: false }));
+                                try {
+                                  await markLeadSent(lead);
+                                  toast({ title: "Sent and logged", description: `${lead.handle} moved to follow-up queue` });
+                                } catch (err: any) {
+                                  toast({ title: "Failed to mark sent", description: err.message, variant: "destructive" });
+                                  setActionLoading((p) => ({ ...p, [lead.id]: false }));
+                                }
                               }}
                               disabled={isBusy || atLimit}
                               data-testid={`button-mark-sent-${lead.id}`}>

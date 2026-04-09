@@ -79,6 +79,17 @@ export default function FollowUps() {
   const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  // Sync signup links from Supabase user_metadata to localStorage so they work on any device
+  useEffect(() => {
+    const links = user?.user_metadata?.signup_links as Record<string, string> | undefined;
+    if (links && Object.keys(links).length) {
+      try {
+        const existing = JSON.parse(localStorage.getItem("opshelm_signup_links") || "{}");
+        localStorage.setItem("opshelm_signup_links", JSON.stringify({ ...existing, ...links }));
+      } catch {}
+    }
+  }, [user]);
+
   useEffect(() => {
     fetchFollowUps();
   }, []);

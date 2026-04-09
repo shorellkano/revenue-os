@@ -48,14 +48,19 @@ export default function Settings() {
     supabase.from("brands").select("*").order("name").then(({ data }) => {
       if (data) {
         setBrands(data);
+        // Try user_metadata first (syncs across devices), fall back to localStorage
+        const fromMeta = (user?.user_metadata?.signup_links as Record<string, string>) || {};
         const stored: Record<string, string> = {};
         try {
           const raw = localStorage.getItem(LS_KEY);
           if (raw) Object.assign(stored, JSON.parse(raw));
         } catch {}
         const init: Record<string, string> = {};
-        data.forEach((b) => { init[b.id] = stored[b.id] || ""; });
+        data.forEach((b) => { init[b.id] = fromMeta[b.id] || stored[b.id] || ""; });
         setSignupLinks(init);
+        // Seed localStorage from metadata so resolveTokens can find the links
+        const merged = { ...stored, ...fromMeta };
+        if (Object.keys(merged).length) saveSignupLinks(merged);
       }
     });
   }, [user]);
@@ -77,13 +82,19 @@ export default function Settings() {
     setSavingName(false);
   }
 
-  function saveLinks() {
+  async function saveLinks() {
     setSavingLinks(true);
     saveSignupLinks(signupLinks);
-    setLinksSaved(true);
-    setTimeout(() => setLinksSaved(false), 3000);
-    toast({ title: "Signup links saved" });
+    // Also persist to Supabase user_metadata so links sync across devices (desktop + mobile)
+    const { error } = await supabase.auth.updateUser({ data: { signup_links: signupLinks } });
     setSavingLinks(false);
+    if (error) {
+      toast({ title: "Saved locally but could not sync to cloud", description: error.message, variant: "destructive" });
+    } else {
+      setLinksSaved(true);
+      setTimeout(() => setLinksSaved(false), 3000);
+      toast({ title: "Signup links saved and synced" });
+    }
   }
 
   return (
