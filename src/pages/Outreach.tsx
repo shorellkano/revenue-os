@@ -285,7 +285,7 @@ export default function Outreach() {
       setSelected(new Set());
       setSentToday((n) => n + result.sent);
       toast({
-        title: `Batch complete — ${result.sent}/${emailLeads.length} sent`,
+        title: `Batch complete: ${result.sent}/${emailLeads.length} sent`,
         description: result.failed?.length ? `${result.failed.length} failed. Check your Resend dashboard.` : "All emails delivered successfully.",
         variant: result.failed?.length ? "destructive" : "default",
       });
@@ -312,7 +312,7 @@ export default function Outreach() {
       const slot = scheduleSlots.find((s) => s.iso === scheduleSlot);
       toast({
         title: `${result.scheduled} email(s) scheduled`,
-        description: `Will auto-send at ${slot?.label || scheduleSlot}. No action needed — the system handles it.`,
+        description: `Will auto-send at ${slot?.label || scheduleSlot}. No action needed. The system handles it.`,
       });
       // Remove leads from queue (they're now scheduled)
       const scheduledIds = emailLeads.map((l) => l.id);
@@ -365,7 +365,7 @@ export default function Outreach() {
         {schedulePending > 0 && (
           <div className="flex items-center gap-2 text-sm bg-primary/10 text-primary border border-primary/20 rounded-lg px-3 py-2">
             <CalendarClock className="w-4 h-4" />
-            <span>{schedulePending} email{schedulePending !== 1 ? "s" : ""} scheduled — auto-sending</span>
+            <span>{schedulePending} email{schedulePending !== 1 ? "s" : ""} scheduled, auto-sending</span>
           </div>
         )}
       </div>
@@ -383,7 +383,7 @@ export default function Outreach() {
                 const b = brands[c.brand_id];
                 return (
                   <SelectItem key={c.id} value={c.id}>
-                    {b?.name} — {c.name}
+                    {b?.name}: {c.name}
                     <span className="ml-1 text-xs text-muted-foreground capitalize">({c.platform})</span>
                   </SelectItem>
                 );

@@ -41,10 +41,10 @@ const defaultLimits: Record<string, number> = {
 
 const platformNotes: Record<string, string> = {
   instagram: "Safe limit: 50 DMs/account/day. Use one campaign per Instagram account.",
-  tiktok: "Safe limit: 30 DMs/account/day. TikTok is strict — keep it warm and human.",
+  tiktok: "Safe limit: 30 DMs/account/day. TikTok is strict, keep it warm and human.",
   linkedin: "Safe limit: 30 connection messages/account/day.",
   email: "Resend handles sending. No manual action needed.",
-  whatsapp: "Via WhatsApp Business — templated messages only.",
+  whatsapp: "Via WhatsApp Business, templated messages only.",
 };
 
 export default function CampaignNew() {
@@ -149,7 +149,7 @@ export default function CampaignNew() {
             <CardTitle className="text-base">Who are you targeting? (ICP)</CardTitle>
           </div>
           <CardDescription className="ml-8">
-            Paste your brand's website URL and we'll read the page to suggest your ideal customer profile — or describe the product yourself.
+            Paste your brand's website URL and we'll read the page to suggest your ideal customer profile. Or describe the product yourself.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -174,7 +174,7 @@ export default function CampaignNew() {
           {scanMode === "url" ? (
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground">
-                We'll silently read your headline, USP, and copy to build a precise ICP — no guessing.
+                We'll silently read your headline, USP, and copy to build a precise ICP. No guessing.
               </p>
               <div className="flex gap-2">
                 <Input
@@ -213,14 +213,14 @@ export default function CampaignNew() {
           {scanError && (
             <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
               <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
-              <span>{scanError} — switch to "Describe the Product" to continue.</span>
+              <span>{scanError}. Switch to "Describe the Product" to continue.</span>
             </div>
           )}
 
           {scanDone && (
             <div className="flex items-center gap-2 text-sm text-green-700 font-medium">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
-              ICP suggested — review and edit the text below before saving.
+              ICP suggested. Review and edit the text below before saving.
             </div>
           )}
 
@@ -295,7 +295,7 @@ export default function CampaignNew() {
               )}
             </div>
 
-            {/* Hidden ICP field — value comes from the scanner above */}
+            {/* Hidden ICP field - value comes from the scanner above */}
             <input type="hidden" name="icp_definition" value={icpValue} />
 
             <div className="grid grid-cols-2 gap-4">

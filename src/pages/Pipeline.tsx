@@ -254,7 +254,7 @@ export default function Pipeline() {
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   <div>
                     <p className="text-muted-foreground text-xs">Handle</p>
-                    <p className="font-medium">@{selectedLead.handle || "—"}</p>
+                    <p className="font-medium">@{selectedLead.handle || "-"}</p>
                   </div>
                   <div>
                     <p className="text-muted-foreground text-xs">Platform</p>

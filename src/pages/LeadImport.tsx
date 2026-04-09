@@ -231,7 +231,7 @@ export default function LeadImport() {
       return;
     }
 
-    // Duplicate detection — fetch existing handles in this campaign AND across all campaigns
+    // Duplicate detection - fetch existing handles in this campaign AND across all campaigns
     const [inCampaignRes, crossCampaignRes] = await Promise.all([
       supabase.from("leads").select("handle").eq("campaign_id", selectedCampaign),
       supabase.from("leads").select("handle").neq("campaign_id", selectedCampaign).in("handle", parsedLeads.map((l) => l.handle)),
@@ -304,10 +304,10 @@ export default function LeadImport() {
         <CardHeader className="pb-3">
           <div className="flex items-center gap-2">
             <UserPlus className="h-5 w-5 text-primary" />
-            <CardTitle className="text-lg">Quick Add — One Lead</CardTitle>
+            <CardTitle className="text-lg">Quick Add: One Lead</CardTitle>
           </div>
           <CardDescription>
-            Found someone on Instagram or TikTok? Paste their handle and bio here — OpsHelm scores them instantly. No spreadsheet needed.
+            Found someone on Instagram or TikTok? Paste their handle and bio here. OpsHelm scores them instantly. No spreadsheet needed.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -318,7 +318,7 @@ export default function LeadImport() {
                 <SelectTrigger><SelectValue placeholder="Select campaign" /></SelectTrigger>
                 <SelectContent>
                   {campaigns.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>{c.brands?.name} — {c.name}</SelectItem>
+                    <SelectItem key={c.id} value={c.id}>{c.brands?.name}: {c.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -344,7 +344,7 @@ export default function LeadImport() {
             />
           </div>
           <div className="space-y-2">
-            <Label>What caught your eye? <span className="text-muted-foreground text-xs">(becomes <code className="text-xs bg-muted px-1 rounded">&#123;&#123;product_signal&#125;&#125;</code> in your DMs — paste their bio or a note about their content)</span></Label>
+            <Label>What caught your eye? <span className="text-muted-foreground text-xs">(becomes <code className="text-xs bg-muted px-1 rounded">&#123;&#123;product_signal&#125;&#125;</code> in your DMs. Paste their bio or a note about their content)</span></Label>
             <Textarea
               placeholder={`e.g. "love your handmade candle reels" or "saw your food content, perfect for our creator tools"`}
               value={qaNotes}
@@ -429,7 +429,7 @@ export default function LeadImport() {
                       {REQUIRED_FIELDS.includes(field as any) && <span className="text-destructive ml-1">*</span>}
                     </Label>
                     <Select value={mapping[field] || ""} onValueChange={(v) => setMapping((m) => ({ ...m, [field]: v }))}>
-                      <SelectTrigger className="flex-1"><SelectValue placeholder="— skip —" /></SelectTrigger>
+                      <SelectTrigger className="flex-1"><SelectValue placeholder="skip" /></SelectTrigger>
                       <SelectContent>
                         {csvHeaders.map((h) => (
                           <SelectItem key={h} value={h}>{h}</SelectItem>

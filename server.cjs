@@ -276,7 +276,7 @@ app.post("/api/scrape-website", async (req, res) => {
       fullText: [title, ogTitle, description, keywords, ...headings, ...paras].join(" "),
     });
   } catch (err) {
-    if (err.name === "AbortError") return res.status(504).json({ error: "Request timed out — the site took too long to respond." });
+    if (err.name === "AbortError") return res.status(504).json({ error: "Request timed out. The site took too long to respond." });
     console.error("[scrape-website]", err.message);
     res.status(500).json({ error: err.message || "Could not fetch website" });
   }

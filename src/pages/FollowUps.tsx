@@ -60,8 +60,8 @@ function daysOverdue(scheduledFor: string, today: string): number {
 }
 
 const TYPE_LABELS: Record<string, string> = {
-  day3: "Day 3 — Follow-up",
-  day7: "Day 7 — Final Follow-up",
+  day3: "Day 3: Follow-up",
+  day7: "Day 7: Final Follow-up",
 };
 
 export default function FollowUps() {
@@ -268,7 +268,7 @@ export default function FollowUps() {
         <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-center gap-2 text-sm text-red-700">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>
-            <strong>{overdueItems.length}</strong> overdue follow-up{overdueItems.length > 1 ? "s" : ""} — these should have gone out already. Send as soon as possible.
+            <strong>{overdueItems.length}</strong> overdue follow-up{overdueItems.length > 1 ? "s" : ""}. These should have gone out already. Send as soon as possible.
           </span>
         </div>
       )}
@@ -289,8 +289,8 @@ export default function FollowUps() {
         <div className="space-y-8">
           {(
             [
-              { label: "Day 3 — Follow-up", list: day3Items },
-              { label: "Day 7 — Final Follow-up", list: day7Items },
+              { label: "Day 3: Follow-up", list: day3Items },
+              { label: "Day 7: Final Follow-up", list: day7Items },
             ] as const
           ).map(({ label, list }) =>
             list.length > 0 ? (
@@ -333,7 +333,7 @@ export default function FollowUps() {
                                   </span>
                                 )}
                                 <Badge variant="outline" className="text-xs">
-                                  {item.brand.name} — {item.campaign.name}
+                                  {item.brand.name}: {item.campaign.name}
                                 </Badge>
                               </div>
                               <div className="flex items-center gap-1.5 text-xs text-muted-foreground">

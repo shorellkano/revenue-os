@@ -287,7 +287,7 @@ export default function Analytics() {
 
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-base">Messages Sent — Last 7 Days</CardTitle>
+                <CardTitle className="text-base">Messages Sent: Last 7 Days</CardTitle>
               </CardHeader>
               <CardContent>
                 <ResponsiveContainer width="100%" height={280}>
@@ -377,7 +377,7 @@ export default function Analytics() {
                       {campaignStats.map(({ camp, cTotal, cQual, cConv, qualPct, brand }) => (
                         <tr key={camp.id} className="hover:bg-muted/30 transition-colors" data-testid={`row-campaign-${camp.id}`}>
                           <td className="py-2.5 font-medium">{camp.name}</td>
-                          <td className="py-2.5 text-muted-foreground">{brand?.name || "—"}</td>
+                          <td className="py-2.5 text-muted-foreground">{brand?.name || "-"}</td>
                           <td className="py-2.5">
                             <Badge variant="outline" className="text-xs capitalize">{camp.platform}</Badge>
                           </td>
@@ -448,16 +448,16 @@ export default function Analytics() {
                           <td className="py-2.5 font-medium">
                             {r.week_start} → {r.week_end}
                           </td>
-                          <td className="py-2.5 text-right">{r.total_leads ?? "—"}</td>
-                          <td className="py-2.5 text-right text-green-700">{r.leads_qualified ?? "—"}</td>
-                          <td className="py-2.5 text-right text-emerald-700 font-semibold">{r.leads_converted ?? "—"}</td>
-                          <td className="py-2.5 text-right">{r.messages_sent ?? "—"}</td>
+                          <td className="py-2.5 text-right">{r.total_leads ?? "-"}</td>
+                          <td className="py-2.5 text-right text-green-700">{r.leads_qualified ?? "-"}</td>
+                          <td className="py-2.5 text-right text-emerald-700 font-semibold">{r.leads_converted ?? "-"}</td>
+                          <td className="py-2.5 text-right">{r.messages_sent ?? "-"}</td>
                           <td className="py-2.5 text-right">
                             {r.response_rate != null ? (
                               <span className={Number(r.response_rate) > 20 ? "text-violet-600 font-semibold" : "text-muted-foreground"}>
                                 {Number(r.response_rate)}%
                               </span>
-                            ) : "—"}
+                            ) : "-"}
                           </td>
                         </tr>
                       ))}

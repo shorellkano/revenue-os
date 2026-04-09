@@ -229,7 +229,7 @@ export default function Dashboard() {
                       <CardTitle className="text-sm font-semibold">{brand.name}</CardTitle>
                     </div>
                     <span className="text-xs text-muted-foreground">
-                      {converted} / {target || "—"} signups
+                      {converted} / {target || "0"} signups
                     </span>
                   </div>
                 </CardHeader>
@@ -304,10 +304,10 @@ export default function Dashboard() {
             <CardTitle className="text-lg">Getting Started</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm text-muted-foreground">
-            <p>1. <strong>Set up brands</strong> — Create Storvo and ZebraLink Card with their signup targets.</p>
-            <p>2. <strong>Create a campaign</strong> — Define your ICP, pick a platform, set daily limits.</p>
-            <p>3. <strong>Import leads</strong> — Upload a CSV of Instagram handles or LinkedIn profiles.</p>
-            <p>4. <strong>Track the pipeline</strong> — Watch leads move from Discovered → Converted.</p>
+            <p>1. <strong>Set up brands</strong>: Create Storvo and ZebraLink Card with their signup targets.</p>
+            <p>2. <strong>Create a campaign</strong>: Define your ICP, pick a platform, set daily limits.</p>
+            <p>3. <strong>Import leads</strong>: Upload a CSV of Instagram handles or LinkedIn profiles.</p>
+            <p>4. <strong>Track the pipeline</strong>: Watch leads move from Discovered to Converted.</p>
           </CardContent>
         </Card>
       )}

@@ -54,7 +54,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         )}
         style={{ background: "hsl(219 47% 9%)" }}
       >
-        {/* Logo — always links home */}
+        {/* Logo - always links home */}
         <Link
           to="/dashboard"
           onClick={() => setSidebarOpen(false)}
@@ -142,9 +142,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex flex-1 flex-col overflow-hidden">
-        {/* Top bar — always visible on all screen sizes */}
+        {/* Top bar - always visible on all screen sizes */}
         <header className="flex h-14 items-center gap-3 border-b bg-card px-4">
-          {/* Hamburger — only needed on mobile since desktop has a permanent sidebar */}
+          {/* Hamburger - only needed on mobile since desktop has a permanent sidebar */}
           <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setSidebarOpen(true)}>
             <Menu className="h-5 w-5" />
           </Button>

@@ -1,5 +1,5 @@
 /**
- * OpsHelm OS — Rule-based ICP (Ideal Customer Profile) Engine
+ * OpsHelm OS - Rule-based ICP (Ideal Customer Profile) Engine
  * Analyses a product description and returns a structured ICP for Instagram/TikTok outreach.
  */
 
@@ -29,7 +29,7 @@ const PATTERNS: Array<{
       "handmade", "local brand", "inventory",
     ],
     icp: {
-      audience: "Small business owners and individual sellers who sell products through Instagram or TikTok DMs and posts — typically 500 to 50k followers, selling handmade goods, fashion, beauty, food, or local products.",
+      audience: "Small business owners and individual sellers who sell products through Instagram or TikTok DMs and posts, typically 500 to 50k followers, selling handmade goods, fashion, beauty, food, or local products.",
       audienceSize: "Estimated 2–5M accounts in English-speaking + Nigerian + Kenyan markets",
       bioSignals: [
         '"DM to order"',
@@ -207,7 +207,7 @@ const PATTERNS: Array<{
         "Are they in a niche that matches your product?",
       ],
       avoid: [
-        "Mega-influencers (1M+ followers) — too expensive to convert",
+        "Mega-influencers (1M+ followers): too expensive to convert",
         "Accounts with suspicious follower-to-engagement ratio",
         "Creators who have never done brand deals",
         "Accounts focused only on personal life, not content business",
@@ -344,7 +344,7 @@ const PATTERNS: Array<{
     keywords: [],
     icp: {
       audience: "Business owners, entrepreneurs, or professionals in your target market who are actively posting about the problem your product solves.",
-      audienceSize: "Varies by market — refine by adding more product details",
+      audienceSize: "Varies by market. Refine by adding more product details",
       bioSignals: [
         '"Business owner"',
         '"Entrepreneur"',
@@ -463,7 +463,7 @@ export function generateICPFromWebsite(scraped: ScrapedWebsiteData): ICPSuggesti
     : "";
 
   const audience = usp
-    ? `${base.audience} — specifically people who would respond to: "${usp.slice(0, 120)}${usp.length > 120 ? "…" : ""}". ${toneDesc}`
+    ? `${base.audience} Specifically people who would respond to: "${usp.slice(0, 120)}${usp.length > 120 ? "…" : ""}". ${toneDesc}`
     : base.audience;
 
   // Personalise the daily search tip with the brand name

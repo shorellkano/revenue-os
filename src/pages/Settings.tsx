@@ -145,7 +145,7 @@ export default function Settings() {
             <CardTitle className="text-base">Signup Links per Brand</CardTitle>
           </div>
           <CardDescription>
-            This is what replaces <code className="font-mono bg-muted px-1 rounded text-xs">{"{{signup_link}}"}</code> in your DMs. Paste the exact URL you want people to click — your landing page, signup page, or Linktree.
+            This is what replaces <code className="font-mono bg-muted px-1 rounded text-xs">{"{{signup_link}}"}</code> in your DMs. Paste the exact URL you want people to click: your landing page, signup page, or Linktree.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

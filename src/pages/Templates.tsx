@@ -29,9 +29,9 @@ const TOKENS = [
 ];
 
 const TYPE_LABELS: Record<string, string> = {
-  day1: "Day 1 — Initial Outreach",
-  day3: "Day 3 — Follow-up",
-  day7: "Day 7 — Final Follow-up",
+  day1: "Day 1: Initial Outreach",
+  day3: "Day 3: Follow-up",
+  day7: "Day 7: Final Follow-up",
 };
 
 const SAMPLE: Record<string, string> = {
@@ -221,7 +221,7 @@ export default function Templates() {
               const brand = brands[c.brand_id];
               return (
                 <SelectItem key={c.id} value={c.id}>
-                  {brand?.name} — {c.name} ({c.platform})
+                  {brand?.name}: {c.name} ({c.platform})
                 </SelectItem>
               );
             })}
@@ -316,9 +316,9 @@ export default function Templates() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="day1">Day 1 — Initial Outreach</SelectItem>
-                      <SelectItem value="day3">Day 3 — Follow-up</SelectItem>
-                      <SelectItem value="day7">Day 7 — Final Follow-up</SelectItem>
+                      <SelectItem value="day1">Day 1: Initial Outreach</SelectItem>
+                      <SelectItem value="day3">Day 3: Follow-up</SelectItem>
+                      <SelectItem value="day7">Day 7: Final Follow-up</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -368,7 +368,7 @@ export default function Templates() {
                 </div>
                 <Textarea
                   ref={bodyRef}
-                  placeholder="Hey {{first_name}}, noticed {{product_signal}} — we built {{brand_name}} for exactly that..."
+                  placeholder="Hey {{first_name}}, noticed {{product_signal}}. We built {{brand_name}} for exactly that..."
                   value={form.body}
                   onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))}
                   className="min-h-[140px] font-mono text-sm"
@@ -379,7 +379,7 @@ export default function Templates() {
               <div className="space-y-1.5">
                 <Label>Call to Action (CTA)</Label>
                 <Input
-                  placeholder="e.g. Would love to send you access — are you open to it?"
+                  placeholder="e.g. Would love to send you access. Are you open to it?"
                   value={form.cta}
                   onChange={(e) => setForm((f) => ({ ...f, cta: e.target.value }))}
                   data-testid="input-cta"
