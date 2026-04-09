@@ -24,12 +24,12 @@ const navItems = [
   { to: "/",             icon: LayoutDashboard, label: "Dashboard" },
   { to: "/brands",       icon: Building2,       label: "Brands" },
   { to: "/campaigns",    icon: Megaphone,       label: "Campaigns" },
-  { to: "/leads/import", icon: Upload,          label: "Add Leads" },
-  { to: "/review",       icon: ClipboardCheck,  label: "Review Queue" },
   { to: "/templates",    icon: FileText,        label: "Templates" },
+  { to: "/leads/import", icon: Upload,          label: "Add Leads" },
+  { to: "/pipeline",     icon: Kanban,          label: "Pipeline" },
   { to: "/outreach",     icon: Send,            label: "Outreach" },
   { to: "/followups",    icon: CalendarClock,   label: "Follow-ups" },
-  { to: "/pipeline",     icon: Kanban,          label: "Pipeline" },
+  { to: "/review",       icon: ClipboardCheck,  label: "Review Queue" },
   { to: "/analytics",    icon: BarChart3,       label: "Analytics" },
 ];
 
