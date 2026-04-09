@@ -39,6 +39,13 @@ function getStoredSignupLink(brandId: string): string {
   } catch { return ""; }
 }
 
+function getDeletedTemplateIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem("opshelm_deleted_templates");
+    return new Set(raw ? JSON.parse(raw) : []);
+  } catch { return new Set(); }
+}
+
 function resolveTokens(text: string, lead: Lead, campaign: Campaign, brand: Brand, senderName?: string): string {
   const firstName = lead.full_name
     ? lead.full_name.split(" ")[0]
@@ -138,8 +145,9 @@ export default function FollowUps() {
     const brandsMap: Record<string, Brand> = {};
     (brands || []).forEach((b) => { brandsMap[b.id] = b; });
 
+    const deleted = getDeletedTemplateIds();
     const templateMap: Record<string, Template> = {};
-    (templates || []).forEach((t) => {
+    (templates || []).filter((t) => !deleted.has(t.id)).forEach((t) => {
       const key = `${t.campaign_id}:${t.template_type}`;
       if (!templateMap[key] || t.active) templateMap[key] = t;
     });

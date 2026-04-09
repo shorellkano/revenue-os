@@ -21,6 +21,13 @@ type Template = Tables<"templates">;
 type Campaign = Tables<"campaigns">;
 type Brand = Tables<"brands">;
 
+function getDeletedTemplateIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem("opshelm_deleted_templates");
+    return new Set(raw ? JSON.parse(raw) : []);
+  } catch { return new Set(); }
+}
+
 function getStoredSignupLink(brandId: string): string {
   try {
     const raw = localStorage.getItem("opshelm_signup_links");
@@ -191,8 +198,10 @@ export default function Outreach() {
       .eq("campaign_id", campaignId).eq("template_type", "day1")
       .not("approved_at", "is", null).order("variant");
     if (data) {
-      setTemplates(data);
-      setSelectedTemplate(data.find((t) => t.active) || data[0] || null);
+      const deleted = getDeletedTemplateIds();
+      const filtered = data.filter((t) => !deleted.has(t.id));
+      setTemplates(filtered);
+      setSelectedTemplate(filtered.find((t) => t.active) || filtered[0] || null);
     }
   }
 
