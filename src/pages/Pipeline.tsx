@@ -353,11 +353,14 @@ export default function Pipeline() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs">Notes / Product Signal</Label>
+                    <Label className="text-xs">
+                      Notes / Product Signal
+                      <span className="ml-1 font-normal text-muted-foreground">(what you noticed - used as <code className="text-xs bg-muted px-0.5 rounded">{"{{product_signal}}"}</code>)</span>
+                    </Label>
                     <Textarea
                       value={editForm.notes}
                       onChange={(e) => setEditForm((f) => ({ ...f, notes: e.target.value }))}
-                      placeholder="e.g. posted a reel about growing their hair brand organically"
+                      placeholder="e.g. your 5x5 luxury donor unit post  (write as a noun phrase, not a sentence - no 'Love your...')"
                       rows={3}
                       data-testid="input-lead-notes"
                     />

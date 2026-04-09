@@ -412,7 +412,7 @@ export default function Templates() {
 
               <div className="space-y-1.5">
                 <Label>Message Body</Label>
-                <div className="flex flex-wrap gap-1.5 mb-2">
+                <div className="flex flex-wrap gap-1.5 mb-1">
                   {TOKENS.map((tk) => (
                     <button
                       key={tk.value}
@@ -425,9 +425,12 @@ export default function Templates() {
                     </button>
                   ))}
                 </div>
+                <p className="text-xs text-muted-foreground mb-1">
+                  Tip: use <code className="font-mono bg-muted px-0.5 rounded">{"{{product_signal}}"}</code> after "I noticed" - it fills from the lead's Notes field. Write notes as a noun phrase, e.g. "your 5x5 luxury wig post", not "Love your wig".
+                </p>
                 <Textarea
                   ref={bodyRef}
-                  placeholder="Hey {{first_name}}, noticed {{product_signal}}. We built {{brand_name}} for exactly that..."
+                  placeholder="Hey {{first_name}}, I noticed {{product_signal}}. We built {{brand_name}} for exactly that..."
                   value={form.body}
                   onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))}
                   className="min-h-[140px] font-mono text-sm"
