@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, CheckCircle, Eye, Edit2, Zap } from "lucide-react";
+import { Plus, CheckCircle, Eye, Edit2, Zap, Trash2 } from "lucide-react";
 import { Tables } from "@/integrations/supabase/types";
 
 type Template = Tables<"templates">;
@@ -184,6 +184,13 @@ export default function Templates() {
     if (!error) fetchTemplates();
   }
 
+  async function handleDelete(t: Template) {
+    if (!confirm(`Delete this Variant ${t.variant || "A"} template? This cannot be undone.`)) return;
+    const { error } = await supabase.from("templates").delete().eq("id", t.id);
+    if (error) toast({ title: "Error deleting", description: error.message, variant: "destructive" });
+    else { toast({ title: "Template deleted" }); fetchTemplates(); }
+  }
+
   const campaign = campaigns.find((c) => c.id === selectedCampaign);
   const isEmailCampaign = campaign?.platform === "email";
   const grouped: Record<string, Template[]> = { day1: [], day3: [], day7: [] };
@@ -272,6 +279,7 @@ export default function Templates() {
                             onApprove={() => handleApprove(t)}
                             onEdit={() => openEdit(t)}
                             onToggleActive={() => handleToggleActive(t)}
+                            onDelete={() => handleDelete(t)}
                           />
                         </TabsContent>
                       );
@@ -421,12 +429,14 @@ function TemplateCard({
   onApprove,
   onEdit,
   onToggleActive,
+  onDelete,
 }: {
   template: Template;
   approving: boolean;
   onApprove: () => void;
   onEdit: () => void;
   onToggleActive: () => void;
+  onDelete: () => void;
 }) {
   const isApproved = !!template.approved_at;
 
@@ -466,7 +476,7 @@ function TemplateCard({
         {template.cta && (
           <p className="text-xs text-primary font-medium border-t pt-2">{template.cta}</p>
         )}
-        <div className="flex items-center gap-2 pt-1">
+        <div className="flex items-center gap-2 pt-1 flex-wrap">
           <Button
             size="sm"
             variant="outline"
@@ -499,6 +509,15 @@ function TemplateCard({
               {template.active ? "Deactivate" : "Set Active"}
             </Button>
           )}
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 text-xs text-destructive hover:bg-destructive/10 border-destructive/30 ml-auto"
+            onClick={onDelete}
+            data-testid={`button-delete-${template.id}`}
+          >
+            <Trash2 className="w-3 h-3 mr-1" /> Delete
+          </Button>
         </div>
       </CardContent>
     </Card>
