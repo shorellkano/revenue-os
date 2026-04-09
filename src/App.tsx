@@ -18,6 +18,7 @@ import Templates from "@/pages/Templates";
 import Outreach from "@/pages/Outreach";
 import FollowUps from "@/pages/FollowUps";
 import Analytics from "@/pages/Analytics";
+import Settings from "@/pages/Settings";
 import NotFound from "@/pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -57,6 +58,7 @@ const App = () => (
             <Route path="/outreach" element={<ProtectedRoute><Outreach /></ProtectedRoute>} />
             <Route path="/followups" element={<ProtectedRoute><FollowUps /></ProtectedRoute>} />
             <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
+            <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

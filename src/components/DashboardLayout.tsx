@@ -17,6 +17,7 @@ import {
   CalendarClock,
   BarChart3,
   ChevronLeft,
+  Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -31,6 +32,7 @@ const navItems = [
   { to: "/followups",    icon: CalendarClock,   label: "Follow-ups" },
   { to: "/review",       icon: ClipboardCheck,  label: "Review Queue" },
   { to: "/analytics",    icon: BarChart3,       label: "Analytics" },
+  { to: "/settings",    icon: Settings,        label: "Settings" },
 ];
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {

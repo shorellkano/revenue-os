@@ -21,11 +21,21 @@ type Template = Tables<"templates">;
 type Campaign = Tables<"campaigns">;
 type Brand = Tables<"brands">;
 
+function getStoredSignupLink(brandId: string): string {
+  try {
+    const raw = localStorage.getItem("opshelm_signup_links");
+    if (!raw) return "";
+    const map = JSON.parse(raw) as Record<string, string>;
+    return map[brandId]?.trim() || "";
+  } catch { return ""; }
+}
+
 function resolveTokens(text: string, lead: Lead, campaign: Campaign, brand: Brand, senderName?: string): string {
   const firstName = lead.full_name
     ? lead.full_name.split(" ")[0]
     : lead.handle ? "@" + lead.handle : "there";
-  const signupLink = `https://app.${brand.name.toLowerCase().replace(/\s+/g, "")}.com/signup?ref=${campaign.id.slice(0, 8)}`;
+  const storedLink = getStoredSignupLink(brand.id);
+  const signupLink = storedLink || `[Set your signup link in Settings]`;
   const productSignal = lead.notes?.trim() || "[your recent work]";
   const resolvedSender = senderName || "The Team";
   return text
