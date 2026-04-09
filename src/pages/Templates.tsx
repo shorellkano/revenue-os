@@ -68,6 +68,8 @@ export default function Templates() {
   const [editTarget, setEditTarget] = useState<Template | null>(null);
   const [saving, setSaving] = useState(false);
   const [approving, setApproving] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [form, setForm] = useState({ ...BLANK_FORM });
   const bodyRef = useRef<HTMLTextAreaElement>(null);
 
@@ -184,11 +186,13 @@ export default function Templates() {
     if (!error) fetchTemplates();
   }
 
-  async function handleDelete(t: Template) {
-    if (!confirm(`Delete this Variant ${t.variant || "A"} template? This cannot be undone.`)) return;
-    const { error } = await supabase.from("templates").delete().eq("id", t.id);
+  async function handleDelete(id: string) {
+    setDeletingId(id);
+    const { error } = await supabase.from("templates").delete().eq("id", id);
     if (error) toast({ title: "Error deleting", description: error.message, variant: "destructive" });
     else { toast({ title: "Template deleted" }); fetchTemplates(); }
+    setDeletingId(null);
+    setConfirmDeleteId(null);
   }
 
   const campaign = campaigns.find((c) => c.id === selectedCampaign);
@@ -276,10 +280,14 @@ export default function Templates() {
                           <TemplateCard
                             template={t}
                             approving={approving === t.id}
+                            deleting={deletingId === t.id}
+                            confirmingDelete={confirmDeleteId === t.id}
                             onApprove={() => handleApprove(t)}
                             onEdit={() => openEdit(t)}
                             onToggleActive={() => handleToggleActive(t)}
-                            onDelete={() => handleDelete(t)}
+                            onRequestDelete={() => setConfirmDeleteId(t.id)}
+                            onCancelDelete={() => setConfirmDeleteId(null)}
+                            onConfirmDelete={() => handleDelete(t.id)}
                           />
                         </TabsContent>
                       );
@@ -426,17 +434,25 @@ export default function Templates() {
 function TemplateCard({
   template,
   approving,
+  deleting,
+  confirmingDelete,
   onApprove,
   onEdit,
   onToggleActive,
-  onDelete,
+  onRequestDelete,
+  onCancelDelete,
+  onConfirmDelete,
 }: {
   template: Template;
   approving: boolean;
+  deleting: boolean;
+  confirmingDelete: boolean;
   onApprove: () => void;
   onEdit: () => void;
   onToggleActive: () => void;
-  onDelete: () => void;
+  onRequestDelete: () => void;
+  onCancelDelete: () => void;
+  onConfirmDelete: () => void;
 }) {
   const isApproved = !!template.approved_at;
 
@@ -476,49 +492,76 @@ function TemplateCard({
         {template.cta && (
           <p className="text-xs text-primary font-medium border-t pt-2">{template.cta}</p>
         )}
-        <div className="flex items-center gap-2 pt-1 flex-wrap">
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 text-xs"
-            onClick={onEdit}
-            data-testid={`button-edit-${template.id}`}
-          >
-            <Edit2 className="w-3 h-3 mr-1" /> Edit
-          </Button>
-          {!isApproved && (
-            <Button
-              size="sm"
-              className="h-7 text-xs bg-green-600 hover:bg-green-700"
-              onClick={onApprove}
-              disabled={approving}
-              data-testid={`button-approve-${template.id}`}
-            >
-              <CheckCircle className="w-3 h-3 mr-1" />
-              {approving ? "Approving…" : "Approve"}
-            </Button>
-          )}
-          {isApproved && (
+        {confirmingDelete ? (
+          <div className="border border-destructive/30 bg-destructive/5 rounded-lg p-3 space-y-2">
+            <p className="text-xs font-medium text-destructive">Permanently delete this template? This cannot be undone.</p>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs flex-1"
+                onClick={onCancelDelete}
+                data-testid={`button-cancel-delete-${template.id}`}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                className="h-7 text-xs flex-1 bg-destructive hover:bg-destructive/90 text-white"
+                onClick={onConfirmDelete}
+                disabled={deleting}
+                data-testid={`button-confirm-delete-${template.id}`}
+              >
+                <Trash2 className="w-3 h-3 mr-1" />
+                {deleting ? "Deleting…" : "Yes, Delete"}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 pt-1 flex-wrap">
             <Button
               size="sm"
               variant="outline"
               className="h-7 text-xs"
-              onClick={onToggleActive}
-              data-testid={`button-toggle-active-${template.id}`}
+              onClick={onEdit}
+              data-testid={`button-edit-${template.id}`}
             >
-              {template.active ? "Deactivate" : "Set Active"}
+              <Edit2 className="w-3 h-3 mr-1" /> Edit
             </Button>
-          )}
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 text-xs text-destructive hover:bg-destructive/10 border-destructive/30 ml-auto"
-            onClick={onDelete}
-            data-testid={`button-delete-${template.id}`}
-          >
-            <Trash2 className="w-3 h-3 mr-1" /> Delete
-          </Button>
-        </div>
+            {!isApproved && (
+              <Button
+                size="sm"
+                className="h-7 text-xs bg-green-600 hover:bg-green-700"
+                onClick={onApprove}
+                disabled={approving}
+                data-testid={`button-approve-${template.id}`}
+              >
+                <CheckCircle className="w-3 h-3 mr-1" />
+                {approving ? "Approving…" : "Approve"}
+              </Button>
+            )}
+            {isApproved && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs"
+                onClick={onToggleActive}
+                data-testid={`button-toggle-active-${template.id}`}
+              >
+                {template.active ? "Deactivate" : "Set Active"}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs text-destructive hover:bg-destructive/10 border-destructive/30 ml-auto"
+              onClick={onRequestDelete}
+              data-testid={`button-delete-${template.id}`}
+            >
+              <Trash2 className="w-3 h-3 mr-1" /> Delete
+            </Button>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
