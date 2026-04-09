@@ -125,8 +125,20 @@ export default function Templates() {
   }
 
   function openCreate(type: "day1" | "day3" | "day7" = "day1") {
+    const existing = grouped[type] || [];
+    const hasA = existing.some((t) => (t.variant || "A") === "A");
+    const hasB = existing.some((t) => t.variant === "B");
+    if (hasA && hasB) {
+      toast({
+        title: "Both variants already exist",
+        description: `Day ${type.replace("day", "")} already has a Variant A and B. Delete one first before adding a new template.`,
+        variant: "destructive",
+      });
+      return;
+    }
+    const nextVariant: "A" | "B" = hasA ? "B" : "A";
     setEditTarget(null);
-    setForm({ ...BLANK_FORM, template_type: type });
+    setForm({ ...BLANK_FORM, template_type: type, variant: nextVariant });
     setDialogOpen(true);
   }
 
@@ -169,6 +181,20 @@ export default function Templates() {
       return;
     }
     setSaving(true);
+    // Duplicate guard: prevent two templates with same campaign+type+variant
+    if (!editTarget) {
+      const existing = (grouped[form.template_type] || []);
+      const clash = existing.find((t) => (t.variant || "A") === form.variant);
+      if (clash) {
+        toast({
+          title: `Variant ${form.variant} already exists`,
+          description: `${TYPE_LABELS[form.template_type]} already has a Variant ${form.variant}. Delete the existing one or choose Variant ${form.variant === "A" ? "B" : "A"}.`,
+          variant: "destructive",
+        });
+        setSaving(false);
+        return;
+      }
+    }
     const payload = {
       campaign_id: selectedCampaign,
       template_type: form.template_type,
