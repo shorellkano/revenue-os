@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Kanban, User, ChevronRight, Download, Pencil, Check, X } from "lucide-react";
+import { Kanban, User, ChevronRight, Download, Pencil, Check, X, Trash2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import type { Tables, Enums } from "@/integrations/supabase/types";
 import { Constants } from "@/integrations/supabase/types";
@@ -93,6 +93,8 @@ export default function Pipeline() {
   const [editForm, setEditForm] = useState({ full_name: "", handle: "", notes: "", score: 0 });
   const [saving, setSaving] = useState(false);
   const [bulkQualifying, setBulkQualifying] = useState(false);
+  const [confirmDeleteLead, setConfirmDeleteLead] = useState(false);
+  const [deletingLead, setDeletingLead] = useState(false);
 
   const fetchLeads = useCallback(async () => {
     setLoading(true);
@@ -136,6 +138,22 @@ export default function Pipeline() {
     setLeads((prev) => prev.map((l) => l.id === leadId ? { ...l, ...updates } : l));
     setSelectedLead((prev) => prev?.id === leadId ? { ...prev, ...updates } : prev);
   };
+
+  async function handleDeleteLead() {
+    if (!selectedLead) return;
+    setDeletingLead(true);
+    try {
+      await supabase.from("leads").delete().eq("id", selectedLead.id);
+      setLeads((prev) => prev.filter((l) => l.id !== selectedLead.id));
+      setSelectedLead(null);
+      setConfirmDeleteLead(false);
+      toast({ title: "Lead removed", description: "The lead has been deleted from your pipeline." });
+    } catch {
+      toast({ title: "Error", description: "Could not delete the lead. Try again.", variant: "destructive" });
+    } finally {
+      setDeletingLead(false);
+    }
+  }
 
   function openEdit(lead: Lead) {
     setEditForm({
@@ -308,7 +326,7 @@ export default function Pipeline() {
       )}
 
       {/* Lead Detail Dialog */}
-      <Dialog open={!!selectedLead} onOpenChange={() => { setSelectedLead(null); setEditing(false); }}>
+      <Dialog open={!!selectedLead} onOpenChange={() => { setSelectedLead(null); setEditing(false); setConfirmDeleteLead(false); }}>
         <DialogContent className="max-w-md">
           {selectedLead && (
             <>
@@ -454,7 +472,39 @@ export default function Pipeline() {
                         Archive
                       </Button>
                     )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => setConfirmDeleteLead(true)}
+                      data-testid="button-delete-lead"
+                    >
+                      <Trash2 className="w-3 h-3 mr-1" /> Delete
+                    </Button>
                   </div>
+
+                  {confirmDeleteLead && (
+                    <div className="flex items-center gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20">
+                      <p className="text-xs text-destructive flex-1 font-medium">Permanently delete this lead? This cannot be undone.</p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setConfirmDeleteLead(false)}
+                        data-testid="button-cancel-delete-lead"
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={handleDeleteLead}
+                        disabled={deletingLead}
+                        data-testid="button-confirm-delete-lead"
+                      >
+                        {deletingLead ? "Deleting..." : "Yes, Delete"}
+                      </Button>
+                    </div>
+                  )}
                 </div>
               )}
             </>
