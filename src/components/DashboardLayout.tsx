@@ -21,7 +21,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { to: "/",             icon: LayoutDashboard, label: "Dashboard" },
+  { to: "/dashboard",    icon: LayoutDashboard, label: "Dashboard" },
   { to: "/brands",       icon: Building2,       label: "Brands" },
   { to: "/campaigns",    icon: Megaphone,       label: "Campaigns" },
   { to: "/templates",    icon: FileText,        label: "Templates" },
@@ -37,7 +37,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const { signOut, user } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
-  const isHome = location.pathname === "/";
+  const isHome = location.pathname === "/dashboard";
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -54,7 +54,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       >
         {/* Logo — always links home */}
         <Link
-          to="/"
+          to="/dashboard"
           onClick={() => setSidebarOpen(false)}
           className="flex h-16 items-center px-5 border-b gap-2 hover:opacity-90 transition-opacity"
           style={{ borderColor: "hsl(217 30% 14%)" }}
@@ -82,7 +82,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
             <NavLink
               key={item.to}
               to={item.to}
-              end={item.to === "/"}
+              end={item.to === "/dashboard"}
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) =>
                 cn(
@@ -148,13 +148,13 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           </Button>
 
           {/* Mobile: show logo. Desktop: show back link when not on home */}
-          <Link to="/" className="md:hidden">
+          <Link to="/dashboard" className="md:hidden">
             <img src="/opshelm-logo.png" alt="OpsHelm OS" className="h-7 w-auto" draggable={false} />
           </Link>
 
           {!isHome && (
             <Link
-              to="/"
+              to="/dashboard"
               className="flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors"
             >
               <ChevronLeft className="h-4 w-4" />
