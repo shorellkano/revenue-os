@@ -55,6 +55,23 @@ const BLANK_FORM = {
   cta: "",
 };
 
+const DELETED_KEY = "opshelm_deleted_templates";
+
+function getDeletedIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DELETED_KEY);
+    return new Set(raw ? JSON.parse(raw) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function addDeletedId(id: string) {
+  const ids = getDeletedIds();
+  ids.add(id);
+  localStorage.setItem(DELETED_KEY, JSON.stringify([...ids]));
+}
+
 export default function Templates() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -100,7 +117,10 @@ export default function Templates() {
     let q = supabase.from("templates").select("*").order("template_type").order("variant");
     if (selectedCampaign !== "all") q = q.eq("campaign_id", selectedCampaign);
     const { data } = await q;
-    if (data) setTemplates(data);
+    if (data) {
+      const deleted = getDeletedIds();
+      setTemplates(data.filter((t) => !deleted.has(t.id)));
+    }
     setLoading(false);
   }
 
@@ -188,9 +208,10 @@ export default function Templates() {
 
   async function handleDelete(id: string) {
     setDeletingId(id);
-    const { error } = await supabase.from("templates").delete().eq("id", id);
-    if (error) toast({ title: "Error deleting", description: error.message, variant: "destructive" });
-    else { toast({ title: "Template deleted" }); fetchTemplates(); }
+    addDeletedId(id);
+    setTemplates((prev) => prev.filter((t) => t.id !== id));
+    supabase.from("templates").delete().eq("id", id).then(() => {});
+    toast({ title: "Template deleted" });
     setDeletingId(null);
     setConfirmDeleteId(null);
   }

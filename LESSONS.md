@@ -36,6 +36,15 @@ Every mistake corrected in this project is logged here so it never repeats.
 
 ---
 
+## Lesson 006 - Supabase templates table has no DELETE RLS policy
+**Date:** 2026-04-09
+**What happened:** The Supabase `templates` table had RLS policies for SELECT, INSERT, and UPDATE but no DELETE policy. Every delete call silently succeeded (no error returned) but nothing was removed, so the template reappeared on the next fetch.
+**Root cause:** This project was copied from a Lovable/GitHub project. The original migration created separate per-operation policies and missed DELETE. The Supabase account is unknown so we cannot add the policy or get a service role key.
+**Fix applied:** Implemented a localStorage workaround. Deleted template IDs are saved under `opshelm_deleted_templates`. On every fetch, the returned rows are filtered against this set. The Supabase delete is still attempted in the background (fire and forget) so if the policy is ever added later it will clean up correctly.
+**Rule going forward:** When setting up Supabase RLS for a new table, always check all four operations: SELECT, INSERT, UPDATE, DELETE. Use `for all` unless operations need different rules. If the Supabase account is unknown, use a localStorage soft-delete as a workaround and log a note here.
+
+---
+
 ## Lesson 005 - No em dashes anywhere in the product
 **Date:** 2026-04-09
 **What happened:** Em dashes were used throughout the UI in labels, headings, sentences, and data fallbacks. The user explicitly does not want them used anywhere in the product.
