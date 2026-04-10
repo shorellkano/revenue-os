@@ -13,6 +13,7 @@ import {
   AlertTriangle,
   CalendarClock,
   Clock,
+  PlusCircle,
 } from "lucide-react";
 import { Tables } from "@/integrations/supabase/types";
 
@@ -81,6 +82,8 @@ export default function FollowUps() {
 
   const [items, setItems] = useState<FollowUpItem[]>([]);
   const [upcomingItems, setUpcomingItems] = useState<FollowUpItem[]>([]);
+  const [unscheduledLeads, setUnscheduledLeads] = useState<Lead[]>([]);
+  const [scheduling, setScheduling] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sentToday, setSentToday] = useState<Record<string, number>>({});
   const [dailyLimits, setDailyLimits] = useState<Record<string, number>>({});
@@ -187,7 +190,39 @@ export default function FollowUps() {
       counts[campId] = count || 0;
     }
     setSentToday(counts);
+
+    // Find OUTD leads with no pending follow-up schedule (unlogged sends)
+    const { data: outreachedLeads } = await supabase
+      .from("leads").select("*").eq("status", "OUTD").order("last_contact_date", { ascending: false });
+    const { data: pendingSchedules } = await supabase
+      .from("follow_up_schedules").select("lead_id").eq("status", "pending");
+    const scheduledLeadIds = new Set((pendingSchedules || []).map((s) => s.lead_id));
+    const unscheduled = (outreachedLeads || []).filter((l) => !scheduledLeadIds.has(l.id));
+    setUnscheduledLeads(unscheduled);
+
     setLoading(false);
+  }
+
+  async function scheduleAllUnscheduled() {
+    if (unscheduledLeads.length === 0) return;
+    setScheduling(true);
+    const day3 = new Date(); day3.setDate(day3.getDate() + 3);
+    const scheduledFor = day3.toISOString().split("T")[0];
+    const rows = unscheduledLeads.map((l) => ({
+      lead_id: l.id,
+      scheduled_type: "day3" as const,
+      scheduled_for: scheduledFor,
+      status: "pending",
+    }));
+    const { error } = await supabase.from("follow_up_schedules").insert(rows);
+    if (error) {
+      toast({ title: "Error scheduling", description: error.message, variant: "destructive" });
+    } else {
+      toast({ title: `${rows.length} follow-ups scheduled`, description: `Day 3 follow-ups set for ${scheduledFor}` });
+      setUnscheduledLeads([]);
+      fetchFollowUps();
+    }
+    setScheduling(false);
   }
 
   async function handleSendEmail(item: FollowUpItem) {
@@ -299,6 +334,32 @@ export default function FollowUps() {
           )}
         </div>
       </div>
+
+      {unscheduledLeads.length > 0 && (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <div className="flex-1">
+            <p className="text-sm font-semibold text-amber-800">
+              {unscheduledLeads.length} outreached lead{unscheduledLeads.length !== 1 ? "s" : ""} with no follow-up scheduled
+            </p>
+            <p className="text-xs text-amber-700 mt-0.5">
+              These leads are marked as Outreached but were never logged via "Mark Sent" in the app, so no Day 3 follow-up was created. Click below to schedule them now.
+            </p>
+            <div className="mt-3 flex gap-2">
+              <Button
+                size="sm"
+                onClick={scheduleAllUnscheduled}
+                disabled={scheduling}
+                className="bg-amber-600 hover:bg-amber-700 text-white"
+                data-testid="button-schedule-all-unscheduled"
+              >
+                <PlusCircle className="w-3.5 h-3.5 mr-1.5" />
+                {scheduling ? "Scheduling…" : `Schedule Day 3 Follow-up for All ${unscheduledLeads.length}`}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {overdueItems.length > 0 && (
         <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-center gap-2 text-sm text-red-700">
