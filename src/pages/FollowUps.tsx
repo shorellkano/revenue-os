@@ -80,6 +80,7 @@ export default function FollowUps() {
   const senderName = (user?.user_metadata?.full_name as string) || user?.email?.split("@")[0] || "The Team";
 
   const [items, setItems] = useState<FollowUpItem[]>([]);
+  const [upcomingItems, setUpcomingItems] = useState<FollowUpItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [sentToday, setSentToday] = useState<Record<string, number>>({});
   const [dailyLimits, setDailyLimits] = useState<Record<string, number>>({});
@@ -105,20 +106,22 @@ export default function FollowUps() {
     setLoading(true);
     const today = new Date().toISOString().split("T")[0];
 
-    const { data: schedules } = await supabase
-      .from("follow_up_schedules")
-      .select("*")
-      .lte("scheduled_for", today)
-      .eq("status", "pending")
-      .order("scheduled_for");
+    // Fetch both due and upcoming schedules in parallel
+    const [{ data: schedules }, { data: upcoming }] = await Promise.all([
+      supabase.from("follow_up_schedules").select("*").lte("scheduled_for", today).eq("status", "pending").order("scheduled_for"),
+      supabase.from("follow_up_schedules").select("*").gt("scheduled_for", today).eq("status", "pending").order("scheduled_for").limit(200),
+    ]);
 
-    if (!schedules || schedules.length === 0) {
+    const allSchedules = [...(schedules || []), ...(upcoming || [])];
+
+    if (allSchedules.length === 0) {
       setItems([]);
+      setUpcomingItems([]);
       setLoading(false);
       return;
     }
 
-    const leadIds = [...new Set(schedules.map((s) => s.lead_id))];
+    const leadIds = [...new Set(allSchedules.map((s) => s.lead_id))];
     const { data: leads } = await supabase.from("leads").select("*").in("id", leadIds);
     if (!leads) { setLoading(false); return; }
 
@@ -152,19 +155,22 @@ export default function FollowUps() {
       if (!templateMap[key] || t.active) templateMap[key] = t;
     });
 
-    const result: FollowUpItem[] = schedules
-      .map((schedule) => {
-        const lead = leadsMap[schedule.lead_id];
-        if (!lead) return null;
-        const campaign = campaignsMap[lead.campaign_id];
-        if (!campaign) return null;
-        const brand = brandsMap[campaign.brand_id];
-        const template = templateMap[`${campaign.id}:${schedule.scheduled_type}`] || null;
-        return { schedule, lead, campaign, brand, template };
-      })
-      .filter(Boolean) as FollowUpItem[];
+    function buildItems(scheduleList: typeof allSchedules): FollowUpItem[] {
+      return scheduleList
+        .map((schedule) => {
+          const lead = leadsMap[schedule.lead_id];
+          if (!lead) return null;
+          const campaign = campaignsMap[lead.campaign_id];
+          if (!campaign) return null;
+          const brand = brandsMap[campaign.brand_id];
+          const template = templateMap[`${campaign.id}:${schedule.scheduled_type}`] || null;
+          return { schedule, lead, campaign, brand, template };
+        })
+        .filter(Boolean) as FollowUpItem[];
+    }
 
-    setItems(result);
+    setItems(buildItems(schedules || []));
+    setUpcomingItems(buildItems(upcoming || []));
 
     const limits: Record<string, number> = {};
     campaigns.forEach((c) => { limits[c.id] = c.daily_limit || 50; });
@@ -278,12 +284,20 @@ export default function FollowUps() {
             Day 3 and Day 7 follow-ups queued and due for sending
           </p>
         </div>
-        {items.length > 0 && (
-          <Badge className="bg-orange-100 text-orange-700 border-orange-200 text-sm px-3 py-1">
-            <CalendarClock className="w-3.5 h-3.5 mr-1.5" />
-            {items.length} due
-          </Badge>
-        )}
+        <div className="flex gap-2">
+          {items.length > 0 && (
+            <Badge className="bg-orange-100 text-orange-700 border-orange-200 text-sm px-3 py-1">
+              <CalendarClock className="w-3.5 h-3.5 mr-1.5" />
+              {items.length} due now
+            </Badge>
+          )}
+          {upcomingItems.length > 0 && (
+            <Badge variant="outline" className="text-sm px-3 py-1">
+              <Clock className="w-3.5 h-3.5 mr-1.5" />
+              {upcomingItems.length} scheduled
+            </Badge>
+          )}
+        </div>
       </div>
 
       {overdueItems.length > 0 && (
@@ -300,14 +314,20 @@ export default function FollowUps() {
           {[1, 2, 3].map((i) => <Skeleton key={i} className="h-40 rounded-xl" />)}
         </div>
       ) : items.length === 0 ? (
-        <div className="border border-dashed rounded-xl p-12 text-center text-muted-foreground">
-          <CheckCheck className="w-10 h-10 mx-auto mb-3 text-green-500" />
-          <p className="font-semibold text-base">All caught up!</p>
-          <p className="text-sm mt-1">
-            No follow-ups due. They'll appear here automatically when Day 3 or Day 7 arrives after outreach.
-          </p>
+        <div className="space-y-4">
+          <div className="border border-dashed rounded-xl p-10 text-center text-muted-foreground">
+            <CheckCheck className="w-10 h-10 mx-auto mb-3 text-green-500" />
+            <p className="font-semibold text-base">All caught up!</p>
+            <p className="text-sm mt-1">
+              {upcomingItems.length > 0
+                ? `No follow-ups due today. Your next ${upcomingItems.length} are scheduled below.`
+                : "No follow-ups due. They'll appear here automatically when Day 3 or Day 7 arrives after outreach."}
+            </p>
+          </div>
+          {upcomingItems.length > 0 && <UpcomingSection items={upcomingItems} />}
         </div>
       ) : (
+        <>
         <div className="space-y-8">
           {(
             [
@@ -471,7 +491,65 @@ export default function FollowUps() {
             ) : null
           )}
         </div>
+        {upcomingItems.length > 0 && <UpcomingSection items={upcomingItems} />}
+        </>
       )}
+    </div>
+  );
+}
+
+function UpcomingSection({ items }: { items: FollowUpItem[] }) {
+  // Group by date
+  const byDate: Record<string, FollowUpItem[]> = {};
+  items.forEach((item) => {
+    const d = item.schedule.scheduled_for;
+    if (!byDate[d]) byDate[d] = [];
+    byDate[d].push(item);
+  });
+
+  return (
+    <div>
+      <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-2">
+        <Clock className="w-4 h-4" /> Scheduled Upcoming ({items.length})
+      </h2>
+      <div className="space-y-3">
+        {Object.entries(byDate).map(([date, dateItems]) => {
+          const due = new Date(date + "T00:00:00");
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          const daysUntil = Math.round((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+          const label = daysUntil === 1 ? "Tomorrow" : daysUntil === 2 ? "In 2 days" : `In ${daysUntil} days`;
+          const dateStr = due.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+
+          return (
+            <div key={date} className="border border-border rounded-xl overflow-hidden">
+              <div className="bg-muted/40 px-4 py-2 flex items-center justify-between border-b border-border">
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{dateStr}</span>
+                <Badge variant="outline" className="text-xs">
+                  <CalendarClock className="w-3 h-3 mr-1" />
+                  {label} - {dateItems.length} lead{dateItems.length !== 1 ? "s" : ""}
+                </Badge>
+              </div>
+              <div className="divide-y divide-border">
+                {dateItems.map((item) => (
+                  <div key={item.schedule.id} className="px-4 py-2.5 flex items-center gap-3 text-sm">
+                    <div className="flex-1 min-w-0">
+                      <span className="font-medium truncate">{item.lead.full_name || `@${item.lead.handle}`}</span>
+                      {item.lead.full_name && item.lead.handle && (
+                        <span className="text-muted-foreground ml-1.5 text-xs">@{item.lead.handle}</span>
+                      )}
+                    </div>
+                    <Badge variant="secondary" className="text-xs shrink-0">
+                      {item.schedule.scheduled_type === "day3" ? "Day 3" : "Day 7"}
+                    </Badge>
+                    <span className="text-xs text-muted-foreground shrink-0">{item.campaign.name}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
