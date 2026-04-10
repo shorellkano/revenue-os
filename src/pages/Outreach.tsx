@@ -250,9 +250,13 @@ export default function Outreach() {
       messages_sent_count: (lead.messages_sent_count || 0) + 1,
     }).eq("id", lead.id);
     const day3 = new Date(); day3.setDate(day3.getDate() + 3);
-    await supabase.from("follow_up_schedules").insert({
-      lead_id: lead.id, scheduled_type: "day3" as const,
-      scheduled_for: day3.toISOString().split("T")[0], status: "pending",
+    await fetch("/api/follow-up-schedules", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        lead_id: lead.id, scheduled_type: "day3",
+        scheduled_for: day3.toISOString().split("T")[0], status: "pending",
+      }),
     });
     setLeads((prev) => prev.filter((l) => l.id !== lead.id));
     setSelected((prev) => { const s = new Set(prev); s.delete(lead.id); return s; });

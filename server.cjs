@@ -1,6 +1,7 @@
 const express = require("express");
 const path = require("path");
 const fs = require("fs");
+const { Pool } = require("pg");
 
 const PORT = process.env.PORT || 5000;
 const DIST = fs.existsSync(path.join(__dirname, "index.html"))
@@ -9,6 +10,56 @@ const DIST = fs.existsSync(path.join(__dirname, "index.html"))
 
 const app = express();
 app.use(express.json());
+
+// ── Local PostgreSQL for follow_up_schedules ──────────────────────────────────
+const pgPool = new Pool({ connectionString: process.env.DATABASE_URL });
+
+app.get("/api/follow-up-schedules", async (req, res) => {
+  try {
+    const { status = "pending", before, after, limit } = req.query;
+    let q = "SELECT id, lead_id, scheduled_type, TO_CHAR(scheduled_for, 'YYYY-MM-DD') as scheduled_for, status, completed_at, created_at FROM follow_up_schedules WHERE status = $1";
+    const params = [status];
+    if (before) { params.push(before); q += ` AND scheduled_for <= $${params.length}`; }
+    if (after)  { params.push(after);  q += ` AND scheduled_for >  $${params.length}`; }
+    q += " ORDER BY scheduled_for ASC";
+    if (limit)  { params.push(parseInt(limit)); q += ` LIMIT $${params.length}`; }
+    const { rows } = await pgPool.query(q, params);
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.get("/api/follow-up-schedules/lead-ids", async (req, res) => {
+  try {
+    const { rows } = await pgPool.query("SELECT lead_id FROM follow_up_schedules WHERE status = 'pending'");
+    res.json(rows.map((r) => r.lead_id));
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post("/api/follow-up-schedules", async (req, res) => {
+  try {
+    const rows = Array.isArray(req.body) ? req.body : [req.body];
+    const inserted = [];
+    for (const row of rows) {
+      const { rows: r } = await pgPool.query(
+        "INSERT INTO follow_up_schedules (lead_id, scheduled_type, scheduled_for, status) VALUES ($1,$2,$3,$4) RETURNING *",
+        [row.lead_id, row.scheduled_type, row.scheduled_for, row.status || "pending"]
+      );
+      inserted.push(r[0]);
+    }
+    res.status(201).json(inserted);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.patch("/api/follow-up-schedules/:id", async (req, res) => {
+  try {
+    const { status, completed_at } = req.body;
+    const { rows } = await pgPool.query(
+      "UPDATE follow_up_schedules SET status=$1, completed_at=$2 WHERE id=$3 RETURNING *",
+      [status, completed_at || null, req.params.id]
+    );
+    res.json(rows[0] || null);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
 
 // ── Local file-based schedule queue (no extra Supabase table needed) ─────────
 const QUEUE_FILE = path.join("/tmp", "opshelm_schedule.json");

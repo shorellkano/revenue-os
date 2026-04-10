@@ -17,7 +17,15 @@ import {
 } from "lucide-react";
 import { Tables } from "@/integrations/supabase/types";
 
-type FollowUpSchedule = Tables<"follow_up_schedules">;
+type FollowUpSchedule = {
+  id: string;
+  lead_id: string;
+  scheduled_type: string;
+  scheduled_for: string;
+  status: string;
+  completed_at: string | null;
+  created_at: string | null;
+};
 type Lead = Tables<"leads">;
 type Campaign = Tables<"campaigns">;
 type Brand = Tables<"brands">;
@@ -110,16 +118,20 @@ export default function FollowUps() {
     const today = new Date().toISOString().split("T")[0];
 
     // Fetch schedules AND unscheduled OUTD leads in parallel
-    const [{ data: schedules }, { data: upcoming }, { data: outreachedLeads }, { data: pendingSchedules }] = await Promise.all([
-      supabase.from("follow_up_schedules").select("*").lte("scheduled_for", today).eq("status", "pending").order("scheduled_for"),
-      supabase.from("follow_up_schedules").select("*").gt("scheduled_for", today).eq("status", "pending").order("scheduled_for").limit(200),
+    const [schedulesRes, upcomingRes, outreachedRes, pendingIdsRes] = await Promise.all([
+      fetch(`/api/follow-up-schedules?status=pending&before=${today}`).then((r) => r.json()),
+      fetch(`/api/follow-up-schedules?status=pending&after=${today}&limit=200`).then((r) => r.json()),
       supabase.from("leads").select("*").eq("status", "OUTD").order("last_contact_date", { ascending: false }),
-      supabase.from("follow_up_schedules").select("lead_id").eq("status", "pending"),
+      fetch("/api/follow-up-schedules/lead-ids").then((r) => r.json()),
     ]);
 
+    const schedules: FollowUpSchedule[] = Array.isArray(schedulesRes) ? schedulesRes : [];
+    const upcoming: FollowUpSchedule[] = Array.isArray(upcomingRes) ? upcomingRes : [];
+    const pendingLeadIds: string[] = Array.isArray(pendingIdsRes) ? pendingIdsRes : [];
+
     // Always compute which OUTD leads are missing a pending schedule
-    const scheduledLeadIds = new Set((pendingSchedules || []).map((s) => s.lead_id));
-    const unscheduled = (outreachedLeads || []).filter((l) => !scheduledLeadIds.has(l.id));
+    const scheduledLeadIds = new Set(pendingLeadIds);
+    const unscheduled = (outreachedRes.data || []).filter((l: Lead) => !scheduledLeadIds.has(l.id));
     setUnscheduledLeads(unscheduled);
 
     const allSchedules = [...(schedules || []), ...(upcoming || [])];
@@ -211,9 +223,14 @@ export default function FollowUps() {
       scheduled_for: scheduledFor,
       status: "pending",
     }));
-    const { error } = await supabase.from("follow_up_schedules").insert(rows);
-    if (error) {
-      toast({ title: "Error scheduling", description: error.message, variant: "destructive" });
+    const res = await fetch("/api/follow-up-schedules", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(rows),
+    });
+    const result = await res.json();
+    if (!res.ok) {
+      toast({ title: "Error scheduling", description: result.error || "Unknown error", variant: "destructive" });
     } else {
       toast({ title: `${rows.length} follow-ups scheduled`, description: `Day 3 follow-ups set for ${scheduledFor}` });
       setUnscheduledLeads([]);
@@ -273,19 +290,24 @@ export default function FollowUps() {
       messages_sent_count: (item.lead.messages_sent_count || 0) + 1,
     }).eq("id", item.lead.id);
 
-    await supabase.from("follow_up_schedules").update({
-      status: "completed",
-      completed_at: now,
-    }).eq("id", item.schedule.id);
+    await fetch(`/api/follow-up-schedules/${item.schedule.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "completed", completed_at: now }),
+    });
 
     if (item.schedule.scheduled_type === "day3") {
       const day7 = new Date();
       day7.setDate(day7.getDate() + 4);
-      await supabase.from("follow_up_schedules").insert({
-        lead_id: item.lead.id,
-        scheduled_type: "day7" as const,
-        scheduled_for: day7.toISOString().split("T")[0],
-        status: "pending",
+      await fetch("/api/follow-up-schedules", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lead_id: item.lead.id,
+          scheduled_type: "day7",
+          scheduled_for: day7.toISOString().split("T")[0],
+          status: "pending",
+        }),
       });
     }
 

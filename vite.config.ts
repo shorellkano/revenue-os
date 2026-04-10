@@ -17,6 +17,14 @@ function copyServerPlugin() {
   };
 }
 
+let _pgPool: any = null;
+async function getPool() {
+  if (_pgPool) return _pgPool;
+  const { Pool } = await import("pg");
+  _pgPool = new Pool({ connectionString: process.env.DATABASE_URL });
+  return _pgPool;
+}
+
 function apiPlugin() {
   return {
     name: "api-server",
@@ -34,9 +42,86 @@ function apiPlugin() {
         let body: any = {};
         try { body = JSON.parse(bodyStr || "{}"); } catch {}
 
-        const url = (req.url as string).replace(/\?.*$/, "");
+        const fullUrl = req.url as string;
+        const url = fullUrl.replace(/\?.*$/, "");
+        const qs = new URLSearchParams(fullUrl.includes("?") ? fullUrl.split("?")[1] : "");
         res.setHeader("Content-Type", "application/json");
 
+        // ── Follow-up schedules (local PostgreSQL) ────────────────────────────
+        if (url === "/api/follow-up-schedules" && req.method === "GET") {
+          try {
+            const pool = await getPool();
+            const status = qs.get("status") || "pending";
+            const before = qs.get("before");  // scheduled_for <= before
+            const after  = qs.get("after");   // scheduled_for >  after
+            let q = "SELECT id, lead_id, scheduled_type, TO_CHAR(scheduled_for, 'YYYY-MM-DD') as scheduled_for, status, completed_at, created_at FROM follow_up_schedules WHERE status = $1";
+            const params: any[] = [status];
+            if (before) { params.push(before); q += ` AND scheduled_for <= $${params.length}`; }
+            if (after)  { params.push(after);  q += ` AND scheduled_for >  $${params.length}`; }
+            q += " ORDER BY scheduled_for ASC";
+            if (qs.get("limit")) { params.push(parseInt(qs.get("limit")!)); q += ` LIMIT $${params.length}`; }
+            const { rows } = await pool.query(q, params);
+            res.end(JSON.stringify(rows));
+          } catch (err: any) {
+            res.statusCode = 500;
+            res.end(JSON.stringify({ error: err.message }));
+          }
+          return;
+        }
+
+        if (url === "/api/follow-up-schedules/lead-ids" && req.method === "GET") {
+          try {
+            const pool = await getPool();
+            const { rows } = await pool.query("SELECT lead_id FROM follow_up_schedules WHERE status = 'pending'");
+            res.end(JSON.stringify(rows.map((r: any) => r.lead_id)));
+          } catch (err: any) {
+            res.statusCode = 500;
+            res.end(JSON.stringify({ error: err.message }));
+          }
+          return;
+        }
+
+        if (url === "/api/follow-up-schedules" && req.method === "POST") {
+          try {
+            const pool = await getPool();
+            const rows = Array.isArray(body) ? body : [body];
+            const inserted: any[] = [];
+            for (const row of rows) {
+              const { rows: r } = await pool.query(
+                "INSERT INTO follow_up_schedules (lead_id, scheduled_type, scheduled_for, status) VALUES ($1,$2,$3,$4) RETURNING *",
+                [row.lead_id, row.scheduled_type, row.scheduled_for, row.status || "pending"]
+              );
+              inserted.push(r[0]);
+            }
+            res.statusCode = 201;
+            res.end(JSON.stringify(inserted));
+          } catch (err: any) {
+            res.statusCode = 500;
+            res.end(JSON.stringify({ error: err.message }));
+          }
+          return;
+        }
+
+        // PATCH /api/follow-up-schedules/:id
+        const patchMatch = url.match(/^\/api\/follow-up-schedules\/([^/]+)$/);
+        if (patchMatch && req.method === "PATCH") {
+          try {
+            const pool = await getPool();
+            const id = patchMatch[1];
+            const { status, completed_at } = body;
+            const { rows } = await pool.query(
+              "UPDATE follow_up_schedules SET status=$1, completed_at=$2 WHERE id=$3 RETURNING *",
+              [status, completed_at || null, id]
+            );
+            res.end(JSON.stringify(rows[0] || null));
+          } catch (err: any) {
+            res.statusCode = 500;
+            res.end(JSON.stringify({ error: err.message }));
+          }
+          return;
+        }
+
+        // ── Email send ────────────────────────────────────────────────────────
         if (url === "/api/send-email" && req.method === "POST") {
           const apiKey = process.env.RESEND_API_KEY;
           if (!apiKey) {
