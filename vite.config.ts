@@ -102,6 +102,23 @@ function apiPlugin() {
           return;
         }
 
+        // PATCH /api/follow-up-schedules/cancel-for-lead  (cancel all pending for a lead)
+        if (url === "/api/follow-up-schedules/cancel-for-lead" && req.method === "PATCH") {
+          try {
+            const pool = await getPool();
+            const { lead_id } = body;
+            await pool.query(
+              "UPDATE follow_up_schedules SET status='cancelled' WHERE lead_id=$1 AND status='pending'",
+              [lead_id]
+            );
+            res.end(JSON.stringify({ ok: true }));
+          } catch (err: any) {
+            res.statusCode = 500;
+            res.end(JSON.stringify({ error: err.message }));
+          }
+          return;
+        }
+
         // PATCH /api/follow-up-schedules/:id
         const patchMatch = url.match(/^\/api\/follow-up-schedules\/([^/]+)$/);
         if (patchMatch && req.method === "PATCH") {

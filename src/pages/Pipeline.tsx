@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Kanban, User, ChevronRight, Download, Pencil, Check, X, Trash2 } from "lucide-react";
+import { Kanban, User, ChevronRight, Download, Pencil, Check, X, Trash2, Star } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import type { Tables, Enums } from "@/integrations/supabase/types";
 import { Constants } from "@/integrations/supabase/types";
@@ -309,6 +309,16 @@ export default function Pipeline() {
                                 )}
                               </div>
                             </div>
+                            {stage === "RPLD" && (
+                              <Button
+                                size="sm"
+                                className="w-full mt-2 h-7 text-xs bg-emerald-600 hover:bg-emerald-700"
+                                onClick={(e) => { e.stopPropagation(); handleStatusChange(lead.id, "CONV"); }}
+                                data-testid={`button-signed-up-pipeline-${lead.id}`}
+                              >
+                                <Star className="w-3 h-3 mr-1" /> Signed Up
+                              </Button>
+                            )}
                           </CardContent>
                         </Card>
                       ))}

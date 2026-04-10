@@ -14,6 +14,9 @@ import {
   CalendarClock,
   Clock,
   PlusCircle,
+  MessageSquare,
+  Star,
+  XCircle,
 } from "lucide-react";
 import { Tables } from "@/integrations/supabase/types";
 
@@ -91,7 +94,9 @@ export default function FollowUps() {
   const [items, setItems] = useState<FollowUpItem[]>([]);
   const [upcomingItems, setUpcomingItems] = useState<FollowUpItem[]>([]);
   const [unscheduledLeads, setUnscheduledLeads] = useState<Lead[]>([]);
+  const [repliedLeads, setRepliedLeads] = useState<Lead[]>([]);
   const [scheduling, setScheduling] = useState(false);
+  const [replyActionLoading, setReplyActionLoading] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [sentToday, setSentToday] = useState<Record<string, number>>({});
   const [dailyLimits, setDailyLimits] = useState<Record<string, number>>({});
@@ -117,12 +122,13 @@ export default function FollowUps() {
     setLoading(true);
     const today = new Date().toISOString().split("T")[0];
 
-    // Fetch schedules AND unscheduled OUTD leads in parallel
-    const [schedulesRes, upcomingRes, outreachedRes, pendingIdsRes] = await Promise.all([
+    // Fetch schedules AND unscheduled OUTD leads AND replied leads in parallel
+    const [schedulesRes, upcomingRes, outreachedRes, pendingIdsRes, repliedRes] = await Promise.all([
       fetch(`/api/follow-up-schedules?status=pending&before=${today}`).then((r) => r.json()),
       fetch(`/api/follow-up-schedules?status=pending&after=${today}&limit=200`).then((r) => r.json()),
       supabase.from("leads").select("*").eq("status", "OUTD").order("last_contact_date", { ascending: false }),
       fetch("/api/follow-up-schedules/lead-ids").then((r) => r.json()),
+      supabase.from("leads").select("*").eq("status", "RPLD").order("last_contact_date", { ascending: false }),
     ]);
 
     const schedules: FollowUpSchedule[] = Array.isArray(schedulesRes) ? schedulesRes : [];
@@ -133,6 +139,7 @@ export default function FollowUps() {
     const scheduledLeadIds = new Set(pendingLeadIds);
     const unscheduled = (outreachedRes.data || []).filter((l: Lead) => !scheduledLeadIds.has(l.id));
     setUnscheduledLeads(unscheduled);
+    setRepliedLeads(repliedRes.data || []);
 
     const allSchedules = [...(schedules || []), ...(upcoming || [])];
 
@@ -240,6 +247,38 @@ export default function FollowUps() {
       fetchFollowUps();
     }
     setScheduling(false);
+  }
+
+  async function handleReplyReceived(item: FollowUpItem) {
+    setReplyActionLoading((prev) => ({ ...prev, [item.lead.id]: true }));
+    // Mark lead as Replied
+    await supabase.from("leads").update({ status: "RPLD" }).eq("id", item.lead.id);
+    // Cancel all pending follow-up schedules for this lead
+    await fetch("/api/follow-up-schedules/cancel-for-lead", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lead_id: item.lead.id }),
+    });
+    setItems((prev) => prev.filter((i) => i.lead.id !== item.lead.id));
+    setRepliedLeads((prev) => [...prev, item.lead]);
+    toast({ title: "Reply logged", description: `${item.lead.handle} moved to Replied. Follow-up schedule cancelled.` });
+    setReplyActionLoading((prev) => ({ ...prev, [item.lead.id]: false }));
+  }
+
+  async function handleMarkConverted(lead: Lead) {
+    setReplyActionLoading((prev) => ({ ...prev, [lead.id]: true }));
+    await supabase.from("leads").update({ status: "CONV", converted_date: new Date().toISOString() }).eq("id", lead.id);
+    setRepliedLeads((prev) => prev.filter((l) => l.id !== lead.id));
+    toast({ title: "Signed up!", description: `${lead.handle} marked as Converted.` });
+    setReplyActionLoading((prev) => ({ ...prev, [lead.id]: false }));
+  }
+
+  async function handleMarkNoResponse(lead: Lead) {
+    setReplyActionLoading((prev) => ({ ...prev, [lead.id]: true }));
+    await supabase.from("leads").update({ status: "NORSP" }).eq("id", lead.id);
+    setRepliedLeads((prev) => prev.filter((l) => l.id !== lead.id));
+    toast({ title: "Marked no response", description: `${lead.handle} archived as No Response.` });
+    setReplyActionLoading((prev) => ({ ...prev, [lead.id]: false }));
   }
 
   async function handleSendEmail(item: FollowUpItem) {
@@ -527,6 +566,17 @@ export default function FollowUps() {
                                       {isBusy ? "Saving…" : "Mark Sent"}
                                     </Button>
                                   )}
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-8 text-xs border-blue-300 text-blue-700 hover:bg-blue-50"
+                                    onClick={() => handleReplyReceived(item)}
+                                    disabled={replyActionLoading[item.lead.id]}
+                                    data-testid={`button-reply-received-${item.schedule.id}`}
+                                  >
+                                    <MessageSquare className="w-3.5 h-3.5 mr-1.5" />
+                                    {replyActionLoading[item.lead.id] ? "Saving…" : "Reply Received"}
+                                  </Button>
                                 </>
                               )}
                             </div>
@@ -575,6 +625,57 @@ export default function FollowUps() {
           )}
         </div>
         {upcomingItems.length > 0 && <UpcomingSection items={upcomingItems} />}
+
+        {repliedLeads.length > 0 && (
+          <div>
+            <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-blue-500" />
+              Replies Received ({repliedLeads.length})
+            </h2>
+            <div className="space-y-2">
+              {repliedLeads.map((lead) => (
+                <div
+                  key={lead.id}
+                  className="border border-blue-200 bg-blue-50/50 rounded-xl px-4 py-3 flex items-center justify-between gap-4"
+                  data-testid={`card-replied-${lead.id}`}
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold truncate">{lead.full_name || `@${lead.handle}`}</p>
+                    {lead.full_name && (
+                      <p className="text-xs text-muted-foreground font-mono">@{lead.handle}</p>
+                    )}
+                    {lead.notes && (
+                      <p className="text-xs text-muted-foreground mt-0.5 truncate max-w-xs">{lead.notes}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700"
+                      onClick={() => handleMarkConverted(lead)}
+                      disabled={replyActionLoading[lead.id]}
+                      data-testid={`button-signed-up-${lead.id}`}
+                    >
+                      <Star className="w-3.5 h-3.5 mr-1.5" />
+                      {replyActionLoading[lead.id] ? "Saving…" : "Signed Up"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs text-muted-foreground"
+                      onClick={() => handleMarkNoResponse(lead)}
+                      disabled={replyActionLoading[lead.id]}
+                      data-testid={`button-no-response-${lead.id}`}
+                    >
+                      <XCircle className="w-3.5 h-3.5 mr-1.5" />
+                      No Response
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         </>
       )}
     </div>

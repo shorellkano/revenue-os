@@ -50,6 +50,17 @@ app.post("/api/follow-up-schedules", async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+app.patch("/api/follow-up-schedules/cancel-for-lead", async (req, res) => {
+  try {
+    const { lead_id } = req.body;
+    await pgPool.query(
+      "UPDATE follow_up_schedules SET status='cancelled' WHERE lead_id=$1 AND status='pending'",
+      [lead_id]
+    );
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 app.patch("/api/follow-up-schedules/:id", async (req, res) => {
   try {
     const { status, completed_at } = req.body;
