@@ -446,7 +446,13 @@ export default function FollowUps() {
                 : "No follow-ups due. They'll appear here automatically when Day 3 or Day 7 arrives after outreach."}
             </p>
           </div>
-          {upcomingItems.length > 0 && <UpcomingSection items={upcomingItems} />}
+          {upcomingItems.length > 0 && (
+          <UpcomingSection
+            items={upcomingItems}
+            onReplyReceived={handleReplyReceived}
+            replyActionLoading={replyActionLoading}
+          />
+        )}
         </div>
       ) : (
         <>
@@ -624,7 +630,13 @@ export default function FollowUps() {
             ) : null
           )}
         </div>
-        {upcomingItems.length > 0 && <UpcomingSection items={upcomingItems} />}
+        {upcomingItems.length > 0 && (
+          <UpcomingSection
+            items={upcomingItems}
+            onReplyReceived={handleReplyReceived}
+            replyActionLoading={replyActionLoading}
+          />
+        )}
 
         {repliedLeads.length > 0 && (
           <div>
@@ -682,7 +694,15 @@ export default function FollowUps() {
   );
 }
 
-function UpcomingSection({ items }: { items: FollowUpItem[] }) {
+function UpcomingSection({
+  items,
+  onReplyReceived,
+  replyActionLoading,
+}: {
+  items: FollowUpItem[];
+  onReplyReceived: (item: FollowUpItem) => void;
+  replyActionLoading: Record<string, boolean>;
+}) {
   // Group by date
   const byDate: Record<string, FollowUpItem[]> = {};
   items.forEach((item) => {
@@ -727,6 +747,17 @@ function UpcomingSection({ items }: { items: FollowUpItem[] }) {
                       {item.schedule.scheduled_type === "day3" ? "Day 3" : "Day 7"}
                     </Badge>
                     <span className="text-xs text-muted-foreground shrink-0">{item.campaign.name}</span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs border-blue-300 text-blue-700 hover:bg-blue-50 shrink-0"
+                      onClick={() => onReplyReceived(item)}
+                      disabled={replyActionLoading[item.lead.id]}
+                      data-testid={`button-reply-upcoming-${item.schedule.id}`}
+                    >
+                      <MessageSquare className="w-3 h-3 mr-1" />
+                      {replyActionLoading[item.lead.id] ? "Saving…" : "Reply Received"}
+                    </Button>
                   </div>
                 ))}
               </div>
