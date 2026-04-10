@@ -109,11 +109,18 @@ export default function FollowUps() {
     setLoading(true);
     const today = new Date().toISOString().split("T")[0];
 
-    // Fetch both due and upcoming schedules in parallel
-    const [{ data: schedules }, { data: upcoming }] = await Promise.all([
+    // Fetch schedules AND unscheduled OUTD leads in parallel
+    const [{ data: schedules }, { data: upcoming }, { data: outreachedLeads }, { data: pendingSchedules }] = await Promise.all([
       supabase.from("follow_up_schedules").select("*").lte("scheduled_for", today).eq("status", "pending").order("scheduled_for"),
       supabase.from("follow_up_schedules").select("*").gt("scheduled_for", today).eq("status", "pending").order("scheduled_for").limit(200),
+      supabase.from("leads").select("*").eq("status", "OUTD").order("last_contact_date", { ascending: false }),
+      supabase.from("follow_up_schedules").select("lead_id").eq("status", "pending"),
     ]);
+
+    // Always compute which OUTD leads are missing a pending schedule
+    const scheduledLeadIds = new Set((pendingSchedules || []).map((s) => s.lead_id));
+    const unscheduled = (outreachedLeads || []).filter((l) => !scheduledLeadIds.has(l.id));
+    setUnscheduledLeads(unscheduled);
 
     const allSchedules = [...(schedules || []), ...(upcoming || [])];
 
@@ -190,16 +197,6 @@ export default function FollowUps() {
       counts[campId] = count || 0;
     }
     setSentToday(counts);
-
-    // Find OUTD leads with no pending follow-up schedule (unlogged sends)
-    const { data: outreachedLeads } = await supabase
-      .from("leads").select("*").eq("status", "OUTD").order("last_contact_date", { ascending: false });
-    const { data: pendingSchedules } = await supabase
-      .from("follow_up_schedules").select("lead_id").eq("status", "pending");
-    const scheduledLeadIds = new Set((pendingSchedules || []).map((s) => s.lead_id));
-    const unscheduled = (outreachedLeads || []).filter((l) => !scheduledLeadIds.has(l.id));
-    setUnscheduledLeads(unscheduled);
-
     setLoading(false);
   }
 
