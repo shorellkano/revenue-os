@@ -202,9 +202,12 @@ export default function FollowUps() {
     todayStart.setHours(0, 0, 0, 0);
     const counts: Record<string, number> = {};
     for (const campId of campaignIds) {
+      const campLeadIds = leads.filter((l) => l.campaign_id === campId).map((l) => l.id);
+      if (campLeadIds.length === 0) { counts[campId] = 0; continue; }
       const { count } = await supabase
         .from("messages_log")
         .select("id", { count: "exact", head: true })
+        .in("lead_id", campLeadIds)
         .gte("sent_at", todayStart.toISOString());
       counts[campId] = count || 0;
     }

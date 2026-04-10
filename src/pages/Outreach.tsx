@@ -224,8 +224,13 @@ export default function Outreach() {
 
   async function fetchSentToday(campaignId: string) {
     const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+    // Get lead IDs for this campaign so we only count messages for this campaign's leads
+    const { data: campLeads } = await supabase.from("leads").select("id").eq("campaign_id", campaignId);
+    const leadIds = (campLeads || []).map((l) => l.id);
+    if (leadIds.length === 0) { setSentToday(0); return; }
     const { count } = await supabase.from("messages_log")
       .select("id", { count: "exact", head: true })
+      .in("lead_id", leadIds)
       .gte("sent_at", todayStart.toISOString());
     setSentToday(count || 0);
   }
