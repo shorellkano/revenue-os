@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -89,7 +90,7 @@ export default function Auth() {
       className="min-h-screen flex flex-col items-center justify-center p-4 gap-8"
       style={{ background: "linear-gradient(160deg, hsl(219 47% 8%) 0%, hsl(217 40% 11%) 50%, hsl(210 35% 9%) 100%)" }}
     >
-      <div className="flex flex-col items-center gap-4">
+      <Link to="/" className="flex flex-col items-center gap-4 hover:opacity-85 transition-opacity">
         <div
           className="flex h-16 w-16 items-center justify-center rounded-2xl"
           style={{ background: "hsl(195 68% 45%)" }}
@@ -105,7 +106,7 @@ export default function Auth() {
             control your growth engine.
           </p>
         </div>
-      </div>
+      </Link>
 
       <Card className="w-full max-w-md shadow-2xl border-white/10 bg-white">
         <CardHeader className="pb-2" />

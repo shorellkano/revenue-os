@@ -58,7 +58,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       >
         {/* Logo - always links home */}
         <Link
-          to="/dashboard"
+          to="/"
           onClick={() => setSidebarOpen(false)}
           className="flex h-16 items-center px-5 border-b gap-2 hover:opacity-90 transition-opacity"
           style={{ borderColor: "hsl(217 30% 14%)" }}
@@ -152,7 +152,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           </Button>
 
           {/* Mobile: show logo. Desktop: show back link when not on home */}
-          <Link to="/dashboard" className="md:hidden">
+          <Link to="/" className="md:hidden">
             <img src="/opshelm-logo.png" alt="OpsHelm OS" className="h-7 w-auto" draggable={false} />
           </Link>
 
