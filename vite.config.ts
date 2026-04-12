@@ -138,6 +138,84 @@ function apiPlugin() {
           return;
         }
 
+        // ── Inbound DM Prompts (local PostgreSQL) ────────────────────────────
+        if (url === "/api/inbound-dm-prompts" && req.method === "GET") {
+          try {
+            const pool = await getPool();
+            const campaign_id = qs.get("campaign_id");
+            let q = "SELECT * FROM inbound_dm_prompts";
+            const params: any[] = [];
+            if (campaign_id) { params.push(campaign_id); q += ` WHERE campaign_id = $1`; }
+            q += " ORDER BY created_at DESC";
+            const { rows } = await pool.query(q, params);
+            res.end(JSON.stringify(rows));
+          } catch (err: any) {
+            res.statusCode = 500; res.end(JSON.stringify({ error: err.message }));
+          }
+          return;
+        }
+
+        if (url === "/api/inbound-dm-prompts" && req.method === "POST") {
+          try {
+            const pool = await getPool();
+            const { campaign_id, brand_voice, your_offer, qualification_questions, objection_handling, call_to_action, generated_prompt } = body;
+            const { rows } = await pool.query(
+              `INSERT INTO inbound_dm_prompts (campaign_id, brand_voice, your_offer, qualification_questions, objection_handling, call_to_action, generated_prompt)
+               VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+              [campaign_id, brand_voice, your_offer, qualification_questions, objection_handling, call_to_action, generated_prompt]
+            );
+            res.statusCode = 201; res.end(JSON.stringify(rows[0]));
+          } catch (err: any) {
+            res.statusCode = 500; res.end(JSON.stringify({ error: err.message }));
+          }
+          return;
+        }
+
+        // ── Inbound Lead Webhook ─────────────────────────────────────────────
+        if (url === "/api/inbound-lead" && req.method === "POST") {
+          try {
+            const { createClient } = await import("@supabase/supabase-js");
+            const sb = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_PUBLISHABLE_KEY!);
+            const { handle, full_name, campaign_id, brand_id, platform, notes, email, source_type = "inbound_ig" } = body;
+            if (!campaign_id || !brand_id) {
+              res.statusCode = 400; res.end(JSON.stringify({ error: "campaign_id and brand_id are required" })); return;
+            }
+            const { data: lead, error } = await sb.from("leads").insert({
+              handle: handle || `inbound_${Date.now()}`,
+              full_name: full_name || null,
+              campaign_id,
+              brand_id,
+              platform: platform || "instagram",
+              notes: notes || null,
+              status: "RPLD",
+              reply_received: true,
+              discovery_date: new Date().toISOString().split("T")[0],
+            }).select().single();
+            if (error) { res.statusCode = 500; res.end(JSON.stringify({ error: error.message })); return; }
+            const pool = await getPool();
+            await pool.query(
+              "INSERT INTO lead_source_types (lead_id, source_type) VALUES ($1,$2) ON CONFLICT (lead_id) DO UPDATE SET source_type=$2",
+              [lead.id, source_type]
+            );
+            res.statusCode = 201; res.end(JSON.stringify({ lead, source_type }));
+          } catch (err: any) {
+            res.statusCode = 500; res.end(JSON.stringify({ error: err.message }));
+          }
+          return;
+        }
+
+        // ── Lead source types (for analytics) ───────────────────────────────
+        if (url === "/api/lead-source-types" && req.method === "GET") {
+          try {
+            const pool = await getPool();
+            const { rows } = await pool.query("SELECT lead_id, source_type FROM lead_source_types");
+            res.end(JSON.stringify(rows));
+          } catch (err: any) {
+            res.statusCode = 500; res.end(JSON.stringify({ error: err.message }));
+          }
+          return;
+        }
+
         // ── Email send ────────────────────────────────────────────────────────
         if (url === "/api/send-email" && req.method === "POST") {
           const apiKey = process.env.RESEND_API_KEY;

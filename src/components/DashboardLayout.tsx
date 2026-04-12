@@ -18,6 +18,7 @@ import {
   BarChart3,
   ChevronLeft,
   Settings,
+  MessageSquareDot,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -31,8 +32,9 @@ const navItems = [
   { to: "/outreach",     icon: Send,            label: "Outreach" },
   { to: "/followups",    icon: CalendarClock,   label: "Follow-ups" },
   { to: "/review",       icon: ClipboardCheck,  label: "Review Queue" },
-  { to: "/analytics",    icon: BarChart3,       label: "Analytics" },
-  { to: "/settings",    icon: Settings,        label: "Settings" },
+  { to: "/analytics",    icon: BarChart3,        label: "Analytics" },
+  { to: "/inbound-dm",  icon: MessageSquareDot, label: "Inbound DM" },
+  { to: "/settings",    icon: Settings,         label: "Settings" },
 ];
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {

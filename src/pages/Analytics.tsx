@@ -18,7 +18,7 @@ import {
   Line,
 } from "recharts";
 import { Tables } from "@/integrations/supabase/types";
-import { TrendingUp, Users, Send, CheckCircle, FileBarChart, RefreshCw } from "lucide-react";
+import { TrendingUp, Users, Send, CheckCircle, FileBarChart, RefreshCw, ArrowUpRight, ArrowDownLeft } from "lucide-react";
 
 type Lead = Tables<"leads">;
 type MessagesLog = { id: string; sent_at: string; template_id: string | null };
@@ -66,6 +66,7 @@ export default function Analytics() {
   const [weeklyReports, setWeeklyReports] = useState<WeeklyReport[]>([]);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [sourceTypeMap, setSourceTypeMap] = useState<Record<string, string>>({});
 
   useEffect(() => {
     fetchData();
@@ -103,6 +104,15 @@ export default function Analytics() {
     setCampaigns(campaignsData || []);
     setBrands(brandsData || []);
     setWeeklyReports(reportsData || []);
+
+    try {
+      const stRes = await fetch("/api/lead-source-types");
+      const stRows: { lead_id: string; source_type: string }[] = await stRes.json();
+      const map: Record<string, string> = {};
+      stRows.forEach((r) => { map[r.lead_id] = r.source_type; });
+      setSourceTypeMap(map);
+    } catch {}
+
     setLoading(false);
   }
 
@@ -191,6 +201,28 @@ export default function Analytics() {
     const bResponseRate = bOutd > 0 ? Math.round((bRepl / bOutd) * 100) : 0;
     return { brand, bTotal, bQual, bOutd, bRepl, bConv, bRate, bResponseRate };
   });
+
+  const SOURCE_LABELS: Record<string, string> = {
+    outbound: "Outbound DM",
+    inbound_ig: "Inbound Instagram",
+    inbound_tiktok: "Inbound TikTok",
+    inbound_email: "Inbound Email",
+  };
+
+  const sourceBreakdown = Object.entries(
+    leads.reduce<Record<string, { leads: number; conversions: number }>>((acc, lead) => {
+      const src = sourceTypeMap[lead.id] || "outbound";
+      if (!acc[src]) acc[src] = { leads: 0, conversions: 0 };
+      acc[src].leads++;
+      if (lead.status === "CONV") acc[src].conversions++;
+      return acc;
+    }, {})
+  ).map(([source, stats]) => ({
+    source,
+    label: SOURCE_LABELS[source] || source,
+    ...stats,
+    convRate: stats.leads > 0 ? Math.round((stats.conversions / stats.leads) * 100) : 0,
+  })).sort((a, b) => b.leads - a.leads);
 
   const campaignStats = campaigns.map((camp) => {
     const campLeads = leads.filter((l) => l.campaign_id === camp.id);
@@ -400,6 +432,53 @@ export default function Analytics() {
                     </tbody>
                   </table>
                 </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {sourceBreakdown.length > 0 && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <ArrowUpRight className="w-4 h-4 text-cyan-500" />
+                  Lead Source Breakdown
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-muted-foreground text-xs uppercase tracking-wider">
+                        <th className="text-left pb-2 font-medium">Source</th>
+                        <th className="text-right pb-2 font-medium">Leads</th>
+                        <th className="text-right pb-2 font-medium">Conversions</th>
+                        <th className="text-right pb-2 font-medium">Conv. Rate</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {sourceBreakdown.map(({ source, label, leads: sLeads, conversions, convRate }) => (
+                        <tr key={source} className="hover:bg-muted/30" data-testid={`row-source-${source}`}>
+                          <td className="py-2.5 flex items-center gap-2">
+                            {source === "outbound"
+                              ? <ArrowUpRight className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                              : <ArrowDownLeft className="w-3.5 h-3.5 text-cyan-500 shrink-0" />}
+                            <span className="font-medium">{label}</span>
+                          </td>
+                          <td className="py-2.5 text-right">{sLeads}</td>
+                          <td className="py-2.5 text-right text-emerald-700 font-semibold">{conversions}</td>
+                          <td className="py-2.5 text-right">
+                            <span className={convRate > 0 ? "text-emerald-600 font-semibold" : "text-muted-foreground"}>
+                              {convRate}%
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="text-xs text-muted-foreground mt-3 pt-2 border-t">
+                  Leads with no recorded source are counted as Outbound. Inbound leads come through the ManyChat webhook.
+                </p>
               </CardContent>
             </Card>
           )}

@@ -159,6 +159,65 @@ async function postSendActions(leadId, templateId) {
   }
 }
 
+// ── Inbound DM Prompts ────────────────────────────────────────────────────────
+app.get("/api/inbound-dm-prompts", async (req, res) => {
+  try {
+    const { campaign_id } = req.query;
+    let q = "SELECT * FROM inbound_dm_prompts";
+    const params = [];
+    if (campaign_id) { params.push(campaign_id); q += " WHERE campaign_id = $1"; }
+    q += " ORDER BY created_at DESC";
+    const { rows } = await pgPool.query(q, params);
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post("/api/inbound-dm-prompts", async (req, res) => {
+  try {
+    const { campaign_id, brand_voice, your_offer, qualification_questions, objection_handling, call_to_action, generated_prompt } = req.body;
+    const { rows } = await pgPool.query(
+      `INSERT INTO inbound_dm_prompts (campaign_id, brand_voice, your_offer, qualification_questions, objection_handling, call_to_action, generated_prompt)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      [campaign_id, brand_voice, your_offer, qualification_questions, objection_handling, call_to_action, generated_prompt]
+    );
+    res.status(201).json(rows[0]);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ── Inbound Lead Webhook ──────────────────────────────────────────────────────
+app.post("/api/inbound-lead", async (req, res) => {
+  try {
+    const sb = await getSupabase();
+    const { handle, full_name, campaign_id, brand_id, platform, notes, source_type = "inbound_ig" } = req.body;
+    if (!campaign_id || !brand_id) return res.status(400).json({ error: "campaign_id and brand_id are required" });
+    const { data: lead, error } = await sb.from("leads").insert({
+      handle: handle || `inbound_${Date.now()}`,
+      full_name: full_name || null,
+      campaign_id,
+      brand_id,
+      platform: platform || "instagram",
+      notes: notes || null,
+      status: "RPLD",
+      reply_received: true,
+      discovery_date: new Date().toISOString().split("T")[0],
+    }).select().single();
+    if (error) return res.status(500).json({ error: error.message });
+    await pgPool.query(
+      "INSERT INTO lead_source_types (lead_id, source_type) VALUES ($1,$2) ON CONFLICT (lead_id) DO UPDATE SET source_type=$2",
+      [lead.id, source_type]
+    );
+    res.status(201).json({ lead, source_type });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ── Lead source types (analytics) ────────────────────────────────────────────
+app.get("/api/lead-source-types", async (req, res) => {
+  try {
+    const { rows } = await pgPool.query("SELECT lead_id, source_type FROM lead_source_types");
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // ── POST /api/send-email  (single send) ──────────────────────────────────────
 app.post("/api/send-email", async (req, res) => {
   if (!process.env.RESEND_API_KEY)
