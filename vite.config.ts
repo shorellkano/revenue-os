@@ -138,6 +138,37 @@ function apiPlugin() {
           return;
         }
 
+        // ── App Settings (local PostgreSQL) ─────────────────────────────────
+        if (url === "/api/app-settings" && req.method === "GET") {
+          try {
+            const pool = await getPool();
+            const { rows } = await pool.query("SELECT key, value FROM app_settings");
+            const map: Record<string, string> = {};
+            rows.forEach((r: any) => { map[r.key] = r.value; });
+            res.end(JSON.stringify(map));
+          } catch (err: any) {
+            res.statusCode = 500; res.end(JSON.stringify({ error: err.message }));
+          }
+          return;
+        }
+
+        if (url === "/api/app-settings" && req.method === "POST") {
+          try {
+            const pool = await getPool();
+            const entries = Object.entries(body as Record<string, string>);
+            for (const [key, value] of entries) {
+              await pool.query(
+                "INSERT INTO app_settings (key, value, updated_at) VALUES ($1,$2,NOW()) ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=NOW()",
+                [key, value]
+              );
+            }
+            res.end(JSON.stringify({ ok: true }));
+          } catch (err: any) {
+            res.statusCode = 500; res.end(JSON.stringify({ error: err.message }));
+          }
+          return;
+        }
+
         // ── Inbound DM Prompts (local PostgreSQL) ────────────────────────────
         if (url === "/api/inbound-dm-prompts" && req.method === "GET") {
           try {

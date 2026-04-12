@@ -159,6 +159,29 @@ async function postSendActions(leadId, templateId) {
   }
 }
 
+// ── App Settings ─────────────────────────────────────────────────────────────
+app.get("/api/app-settings", async (req, res) => {
+  try {
+    const { rows } = await pgPool.query("SELECT key, value FROM app_settings");
+    const map = {};
+    rows.forEach((r) => { map[r.key] = r.value; });
+    res.json(map);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post("/api/app-settings", async (req, res) => {
+  try {
+    const entries = Object.entries(req.body);
+    for (const [key, value] of entries) {
+      await pgPool.query(
+        "INSERT INTO app_settings (key, value, updated_at) VALUES ($1,$2,NOW()) ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=NOW()",
+        [key, value]
+      );
+    }
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // ── Inbound DM Prompts ────────────────────────────────────────────────────────
 app.get("/api/inbound-dm-prompts", async (req, res) => {
   try {
@@ -285,11 +308,104 @@ app.get("/api/scheduler/pending", (req, res) => {
   res.json({ pending });
 });
 
+// ── Daily digest reminder ─────────────────────────────────────────────────────
+async function getAppSetting(key) {
+  try {
+    const { rows } = await pgPool.query("SELECT value FROM app_settings WHERE key=$1", [key]);
+    return rows[0]?.value || null;
+  } catch { return null; }
+}
+
+async function setAppSetting(key, value) {
+  try {
+    await pgPool.query(
+      "INSERT INTO app_settings (key, value, updated_at) VALUES ($1,$2,NOW()) ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=NOW()",
+      [key, value]
+    );
+  } catch {}
+}
+
+async function maybeSendDailyDigest() {
+  if (!process.env.RESEND_API_KEY) return;
+  const notifyEmail = await getAppSetting("notify_email");
+  const notifyEnabled = await getAppSetting("notify_enabled");
+  if (!notifyEmail || notifyEnabled !== "true") return;
+
+  const notifyHour = parseInt(await getAppSetting("notify_hour") || "8", 10);
+  const now = new Date();
+  const currentHour = now.getHours();
+  if (currentHour !== notifyHour) return;
+
+  const todayStr = now.toISOString().split("T")[0];
+  const lastSent = await getAppSetting("digest_last_sent");
+  if (lastSent === todayStr) return; // Already sent today
+
+  // Fetch follow-ups due today
+  const { rows: schedules } = await pgPool.query(
+    "SELECT lead_id, scheduled_type FROM follow_up_schedules WHERE status='pending' AND scheduled_for <= $1",
+    [todayStr]
+  );
+  if (schedules.length === 0) {
+    await setAppSetting("digest_last_sent", todayStr);
+    return; // Nothing due, skip but mark sent so we don't check again this hour
+  }
+
+  // Get lead info from Supabase
+  const sb = await getSupabase();
+  const leadIds = [...new Set(schedules.map((s) => s.lead_id))];
+  const { data: leads } = await sb.from("leads").select("id, handle, full_name, campaign_id").in("id", leadIds);
+  const leadsMap = {};
+  (leads || []).forEach((l) => { leadsMap[l.id] = l; });
+
+  // Group by type
+  const day3 = schedules.filter((s) => s.scheduled_type === "day3");
+  const day7 = schedules.filter((s) => s.scheduled_type === "day7");
+
+  const formatList = (items) =>
+    items.map((s) => {
+      const l = leadsMap[s.lead_id];
+      return `  - ${l ? (l.full_name || `@${l.handle}`) : s.lead_id}${l?.handle && l?.full_name ? ` (@${l.handle})` : ""}`;
+    }).join("\n");
+
+  const lines = [
+    `OpsHelm OS - Daily Follow-Up Reminder`,
+    `Date: ${now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}`,
+    "",
+    `You have ${schedules.length} follow-up${schedules.length !== 1 ? "s" : ""} due today.`,
+    "",
+  ];
+
+  if (day3.length > 0) {
+    lines.push(`DAY 3 FOLLOW-UPS (${day3.length})`);
+    lines.push(formatList(day3));
+    lines.push("");
+  }
+  if (day7.length > 0) {
+    lines.push(`DAY 7 FOLLOW-UPS (${day7.length})`);
+    lines.push(formatList(day7));
+    lines.push("");
+  }
+
+  lines.push("Log in to OpsHelm OS to copy and send each message.");
+  lines.push(`${process.env.VITE_APP_URL || "https://revenue-os-oyinlagoke.replit.app"}/followups`);
+
+  try {
+    await sendViaResend(notifyEmail, `OpsHelm: ${schedules.length} follow-up${schedules.length !== 1 ? "s" : ""} due today`, lines.join("\n"));
+    await setAppSetting("digest_last_sent", todayStr);
+    console.log(`[Digest] Sent daily reminder to ${notifyEmail} (${schedules.length} follow-ups)`);
+  } catch (err) {
+    console.error("[Digest] Failed to send:", err.message);
+  }
+}
+
 // ── Background scheduler — checks every 60 s ─────────────────────────────────
 let schedulerBusy = false;
 setInterval(async () => {
   if (!process.env.RESEND_API_KEY) return;
   if (schedulerBusy) return;
+
+  // Daily digest check (runs every minute, self-throttles internally)
+  maybeSendDailyDigest().catch((e) => console.error("[Digest]", e.message));
 
   const now = new Date().toISOString();
   const queue = readQueue();
