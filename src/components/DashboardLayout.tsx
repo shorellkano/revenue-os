@@ -19,23 +19,26 @@ import {
   ChevronLeft,
   Settings,
   MessageSquareDot,
+  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import RevenueProgressBar from "@/components/RevenueProgressBar";
+import { useTeamRole, ROLE_LABELS } from "@/hooks/useTeamRole";
 
-const navItems = [
-  { to: "/dashboard",    icon: Sunrise,         label: "Daily Briefing" },
-  { to: "/brands",       icon: Building2,       label: "Brands" },
-  { to: "/campaigns",    icon: Megaphone,       label: "Campaigns" },
-  { to: "/templates",    icon: FileText,        label: "Templates" },
-  { to: "/leads/import", icon: Upload,          label: "Add Leads" },
-  { to: "/pipeline",     icon: Kanban,          label: "Pipeline" },
-  { to: "/outreach",     icon: Send,            label: "Outreach" },
-  { to: "/followups",    icon: CalendarClock,   label: "Follow-ups" },
-  { to: "/review",       icon: ClipboardCheck,  label: "Review Queue" },
-  { to: "/analytics",    icon: BarChart3,        label: "Analytics" },
-  { to: "/inbound-dm",  icon: MessageSquareDot, label: "Inbound DM" },
-  { to: "/settings",    icon: Settings,         label: "Settings" },
+const allNavItems = [
+  { to: "/dashboard",    icon: Sunrise,         label: "Daily Briefing", roles: ["admin","growth_manager","operator","va","observer"] },
+  { to: "/brands",       icon: Building2,       label: "Brands",         roles: ["admin","growth_manager"] },
+  { to: "/campaigns",    icon: Megaphone,       label: "Campaigns",      roles: ["admin","growth_manager"] },
+  { to: "/templates",    icon: FileText,        label: "Templates",      roles: ["admin","growth_manager"] },
+  { to: "/leads/import", icon: Upload,          label: "Add Leads",      roles: ["admin","growth_manager"] },
+  { to: "/pipeline",     icon: Kanban,          label: "Pipeline",       roles: ["admin","growth_manager","observer"] },
+  { to: "/outreach",     icon: Send,            label: "Outreach",       roles: ["admin","growth_manager","operator","va"] },
+  { to: "/followups",    icon: CalendarClock,   label: "Follow-ups",     roles: ["admin","growth_manager","operator","va"] },
+  { to: "/review",       icon: ClipboardCheck,  label: "Review Queue",   roles: ["admin","growth_manager"] },
+  { to: "/analytics",    icon: BarChart3,       label: "Analytics",      roles: ["admin","growth_manager","observer"] },
+  { to: "/inbound-dm",   icon: MessageSquareDot,label: "Inbound DM",     roles: ["admin","growth_manager"] },
+  { to: "/team",         icon: Users,           label: "Team",           roles: ["admin"] },
+  { to: "/settings",     icon: Settings,        label: "Settings",       roles: ["admin","growth_manager","operator","va","observer"] },
 ];
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
@@ -43,6 +46,8 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
   const isHome = location.pathname === "/dashboard";
+  const { role } = useTeamRole();
+  const navItems = allNavItems.filter((item) => item.roles.includes(role));
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -129,7 +134,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
               <p className="truncate text-xs font-medium" style={{ color: "rgba(255,255,255,0.85)" }}>
                 {user?.email}
               </p>
-              <p className="text-xs" style={{ color: "rgba(255,255,255,0.4)" }}>Growth Manager</p>
+              <p className="text-xs" style={{ color: "rgba(255,255,255,0.4)" }}>{ROLE_LABELS[role]}</p>
             </div>
             <Button
               variant="ghost"

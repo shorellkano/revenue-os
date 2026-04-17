@@ -1,0 +1,124 @@
+Add Team and VA (Virtual Assistant) mode to OpsHelm OS so 
+the system works for a small team, not just a solo founder.
+
+PART 1 — Team Members Management
+Add a Team page to the sidebar navigation. On this page 
+the Admin/Founder can:
+- Invite team members by email. They receive an email 
+  invitation with a signup link that auto-joins them to 
+  the correct workspace.
+- Assign a role to each member:
+  ADMIN — full access, can invite/remove members, 
+          access all brands and campaigns
+  GROWTH MANAGER — can manage campaigns and leads for 
+                   assigned brands only
+  OUTREACH OPERATOR — can view assigned lead queues, 
+                      copy messages, mark as sent. 
+                      Cannot create campaigns or edit 
+                      templates
+  VA (Virtual Assistant) — same as Outreach Operator 
+                           but additionally cannot see 
+                           analytics or revenue numbers. 
+                           Sees only their assigned 
+                           daily work queue
+  OBSERVER — read only. Can see pipeline and analytics 
+             but cannot take any action
+
+- Remove a team member at any time. Their assigned leads 
+  are automatically returned to unassigned status.
+- See last active timestamp for each member so the founder 
+  knows who is actually working in the system.
+
+Create a team_members table in Supabase:
+- id
+- workspace_id
+- user_id
+- role (enum: admin, growth_manager, operator, va, observer)
+- invited_by
+- invited_at
+- joined_at
+- last_active_at
+- is_active boolean
+
+PART 2 — Lead Assignment
+On every lead card, add an Assigned To field. The operator 
+or admin can assign any lead to any active team member.
+
+Assignment rules:
+- VAs and Operators only see leads assigned to them in 
+  their Daily Briefing. They do not see the full pipeline 
+  of all leads.
+- Growth Managers and Admins see all leads across their 
+  brands.
+- Unassigned leads appear in a separate Unassigned Queue 
+  visible only to Admins and Growth Managers.
+
+Add a Bulk Assign feature on the Pipeline page: select 
+multiple leads using checkboxes, choose a team member 
+from a dropdown, click Assign. All selected leads are 
+assigned in one action.
+
+Add assigned_to (user_id, nullable) column to leads table.
+
+PART 3 — Activity Feed per Team Member
+On the Team page, clicking any team member opens their 
+Activity Panel showing:
+- Leads assigned to them
+- Actions they took today: messages copied, leads marked 
+  as sent, status changes, notes added
+- Their personal stats: leads contacted this week, 
+  response rate on their outreach, conversions attributed 
+  to their work
+
+This gives the founder visibility into what the VA is 
+actually doing without micromanaging.
+
+All actions in OpsHelm must already be logged to the 
+activity timeline (from Prompt 2 — Conversation Memory). 
+This panel simply filters that log by user.
+
+PART 4 — Internal Handoff Notes
+When a lead is reassigned from one team member to another, 
+show a Handoff Note modal. The person reassigning types 
+context for the new owner: "She said she is interested 
+but needs approval from her business partner. Follow up 
+Thursday." 
+
+This note is saved to the lead timeline tagged as 
+HANDOFF NOTE in a distinct colour so it stands out from 
+regular notes.
+
+The new assignee sees this note prominently at the top 
+of the lead card the first time they open it, with a 
+Dismiss button. After dismissing it moves into the 
+regular timeline.
+
+PART 5 — Daily Briefing adapts per role
+The Daily Briefing screen from Prompt 1 must now be 
+role-aware:
+
+ADMIN/GROWTH MANAGER sees: full pipeline summary, all 
+team members activity snapshot, unassigned leads alert, 
+revenue progress, their own personal queue.
+
+OPERATOR/VA sees: only their assigned leads, their 
+copy queue for today, their follow-ups due, nothing else. 
+Clean and focused. No distractions.
+
+OBSERVER sees: read-only summary of pipeline health and 
+revenue progress. No action buttons anywhere.
+
+PART 6 — Workspace isolation
+Every brand, campaign, lead, template, and message in 
+OpsHelm belongs to a workspace. A workspace is created 
+when the first user signs up. All team members invited 
+by that user share the same workspace and see the same 
+data based on their role.
+
+Add workspace_id to every major table: brands, campaigns, 
+leads, templates, messages_log, referral_codes, 
+follow_ups, notes.
+
+Add RLS policies in Supabase so that queries automatically 
+filter by the user's workspace_id. No user can ever see 
+data from another workspace under any circumstance.

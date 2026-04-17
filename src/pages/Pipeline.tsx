@@ -10,11 +10,13 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Kanban, User, ChevronRight, Download, Pencil, Check, X, Trash2, Star } from "lucide-react";
+import { Kanban, User, ChevronRight, Download, Pencil, Check, X, Trash2, Star, Users, CheckSquare } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import type { Tables, Enums } from "@/integrations/supabase/types";
 import { Constants } from "@/integrations/supabase/types";
 import LeadNotesPanel, { logSystemNote } from "@/components/LeadNotesPanel";
+import { HandoffNoteModal } from "@/components/HandoffNoteModal";
+import { useTeamRole, TeamMember } from "@/hooks/useTeamRole";
 
 type Lead = Tables<"leads">;
 type Campaign = Tables<"campaigns"> & { brands?: { name: string } | null };
@@ -87,6 +89,7 @@ function exportLeadsToCSV(leads: Lead[], campaignName: string) {
 
 export default function Pipeline() {
   const { user } = useAuth();
+  const { workspaceId, isAdmin, isGrowthManager } = useTeamRole();
   const userName =
     (user?.user_metadata?.full_name as string) ||
     user?.email?.split("@")[0] ||
@@ -103,6 +106,17 @@ export default function Pipeline() {
   const [bulkQualifying, setBulkQualifying] = useState(false);
   const [confirmDeleteLead, setConfirmDeleteLead] = useState(false);
   const [deletingLead, setDeletingLead] = useState(false);
+
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(new Set());
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+  const [bulkAssignTo, setBulkAssignTo] = useState<string>("");
+  const [bulkAssigning, setBulkAssigning] = useState(false);
+  const [leadAssignments, setLeadAssignments] = useState<Record<string, string | null>>({});
+  const [handoffData, setHandoffData] = useState<{ leadId: string; fromUser: string | null; toUser: string } | null>(null);
+  const [pendingAssign, setPendingAssign] = useState<{ lead_id: string; assigned_to: string } | null>(null);
+
+  const canManage = isAdmin || isGrowthManager;
 
   const fetchLeads = useCallback(async () => {
     setLoading(true);
@@ -132,6 +146,73 @@ export default function Pipeline() {
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [fetchLeads, selectedCampaign]);
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    fetch(`/api/team-members?workspace_id=${encodeURIComponent(workspaceId)}`)
+      .then((r) => r.json())
+      .then((data) => setTeamMembers(Array.isArray(data) ? data.filter((m: TeamMember) => m.is_active && m.user_id) : []))
+      .catch(() => {});
+  }, [workspaceId]);
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    fetch(`/api/lead-assignments?workspace_id=${encodeURIComponent(workspaceId)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data)) {
+          const map: Record<string, string | null> = {};
+          data.forEach((a: any) => { map[a.lead_id] = a.assigned_to || null; });
+          setLeadAssignments(map);
+        }
+      })
+      .catch(() => {});
+  }, [workspaceId]);
+
+  async function handleAssignLead(lead_id: string, assigned_to: string | null) {
+    const currentAssigned = leadAssignments[lead_id] || null;
+    if (currentAssigned && assigned_to && currentAssigned !== assigned_to) {
+      setPendingAssign({ lead_id, assigned_to });
+      const fromMember = teamMembers.find((m) => m.user_id === currentAssigned);
+      const toMember = teamMembers.find((m) => m.user_id === assigned_to);
+      setHandoffData({ leadId: lead_id, fromUser: fromMember?.display_name || fromMember?.email || null, toUser: toMember?.display_name || toMember?.email || "" });
+      return;
+    }
+    await doAssignLead(lead_id, assigned_to, null);
+  }
+
+  async function doAssignLead(lead_id: string, assigned_to: string | null, handoff_note: string | null) {
+    if (!workspaceId) return;
+    await fetch("/api/lead-assignments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lead_id, assigned_to, assigned_by: user?.id, workspace_id: workspaceId, handoff_note }),
+    });
+    setLeadAssignments((prev) => ({ ...prev, [lead_id]: assigned_to }));
+  }
+
+  async function handleBulkAssign() {
+    if (!bulkAssignTo || selectedLeadIds.size === 0 || !workspaceId) return;
+    setBulkAssigning(true);
+    await fetch("/api/bulk-assign", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        lead_ids: Array.from(selectedLeadIds),
+        assigned_to: bulkAssignTo === "__unassign__" ? null : bulkAssignTo,
+        assigned_by: user?.id,
+        workspace_id: workspaceId,
+      }),
+    });
+    const newMap: Record<string, string | null> = { ...leadAssignments };
+    selectedLeadIds.forEach((id) => { newMap[id] = bulkAssignTo === "__unassign__" ? null : bulkAssignTo; });
+    setLeadAssignments(newMap);
+    toast({ title: "Assigned", description: `${selectedLeadIds.size} leads assigned.` });
+    setSelectedLeadIds(new Set());
+    setBulkAssignTo("");
+    setBulkAssigning(false);
+    setSelectMode(false);
+  }
 
   const handleStatusChange = async (leadId: string, newStatus: Enums<"lead_status">) => {
     const updates = newStatus === "CONV"
@@ -254,8 +335,53 @@ export default function Pipeline() {
             <Download className="h-4 w-4 mr-2" />
             Export CSV
           </Button>
+          {canManage && teamMembers.length > 0 && (
+            <Button
+              variant={selectMode ? "default" : "outline"}
+              size="sm"
+              onClick={() => { setSelectMode(!selectMode); setSelectedLeadIds(new Set()); }}
+              style={selectMode ? { background: "#3ab4d4" } : undefined}
+              data-testid="button-select-leads"
+            >
+              <CheckSquare className="h-4 w-4 mr-2" />
+              {selectMode ? `${selectedLeadIds.size} selected` : "Bulk Assign"}
+            </Button>
+          )}
         </div>
       </div>
+
+      {selectMode && selectedLeadIds.size > 0 && (
+        <div className="flex items-center gap-3 p-3 rounded-xl border bg-cyan-50/50 dark:bg-cyan-900/10 border-cyan-200 dark:border-cyan-800/40">
+          <Users className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
+          <span className="text-sm font-medium">{selectedLeadIds.size} leads selected</span>
+          <Select value={bulkAssignTo} onValueChange={setBulkAssignTo}>
+            <SelectTrigger className="w-48 h-8 text-xs" data-testid="select-bulk-assign">
+              <SelectValue placeholder="Assign to..." />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__unassign__">Unassign</SelectItem>
+              {teamMembers.map((m) => (
+                <SelectItem key={m.id} value={m.user_id!}>
+                  {m.display_name || m.email}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            className="h-8 text-xs"
+            style={{ background: "#3ab4d4" }}
+            disabled={!bulkAssignTo || bulkAssigning}
+            onClick={handleBulkAssign}
+            data-testid="button-bulk-assign-confirm"
+          >
+            {bulkAssigning ? "Assigning..." : "Assign"}
+          </Button>
+          <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => { setSelectMode(false); setSelectedLeadIds(new Set()); }}>
+            Cancel
+          </Button>
+        </div>
+      )}
 
       {leads.length === 0 && !loading ? (
         <Card className="border-dashed border-2 border-border">
@@ -294,17 +420,37 @@ export default function Pipeline() {
                       </Button>
                     )}
                     <div className="space-y-2 max-h-[60vh] overflow-y-auto">
-                      {stageLeads.map((lead) => (
+                      {stageLeads.map((lead) => {
+                        const isChecked = selectedLeadIds.has(lead.id);
+                        const assignedUserId = leadAssignments[lead.id] || null;
+                        const assignedMember = assignedUserId ? teamMembers.find((m) => m.user_id === assignedUserId) : null;
+                        return (
                         <Card
                           key={lead.id}
-                          className="border-border/50 shadow-sm cursor-pointer hover:shadow-md transition-shadow"
-                          onClick={() => setSelectedLead(lead)}
+                          className={`border-border/50 shadow-sm cursor-pointer hover:shadow-md transition-shadow ${isChecked ? "ring-2 ring-cyan-400" : ""}`}
+                          onClick={() => {
+                            if (selectMode) {
+                              setSelectedLeadIds((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(lead.id)) next.delete(lead.id); else next.add(lead.id);
+                                return next;
+                              });
+                            } else { setSelectedLead(lead); }
+                          }}
+                          data-testid={`card-pipeline-${lead.id}`}
                         >
                           <CardContent className="p-3">
                             <div className="flex items-start gap-2">
-                              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-primary shrink-0">
-                                <User className="h-3.5 w-3.5" />
-                              </div>
+                              {selectMode && (
+                                <div className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 mt-0.5 ${isChecked ? "border-cyan-500 bg-cyan-500" : "border-muted-foreground"}`}>
+                                  {isChecked && <Check className="w-2.5 h-2.5 text-white" />}
+                                </div>
+                              )}
+                              {!selectMode && (
+                                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-primary shrink-0">
+                                  <User className="h-3.5 w-3.5" />
+                                </div>
+                              )}
                               <div className="min-w-0 flex-1">
                                 <p className="text-sm font-medium truncate">
                                   {lead.full_name || lead.handle || "Unknown"}
@@ -315,6 +461,12 @@ export default function Pipeline() {
                                 {(lead.score ?? 0) > 0 && (
                                   <p className="text-xs text-muted-foreground mt-1">
                                     Score: {lead.score}/10
+                                  </p>
+                                )}
+                                {assignedMember && (
+                                  <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
+                                    <User className="w-2.5 h-2.5" />
+                                    {assignedMember.display_name || assignedMember.email.split("@")[0]}
                                   </p>
                                 )}
                               </div>
@@ -331,7 +483,8 @@ export default function Pipeline() {
                             )}
                           </CardContent>
                         </Card>
-                      ))}
+                        );
+                      })}
                       {stageLeads.length === 0 && (
                         <p className="text-xs text-muted-foreground text-center py-4">No leads</p>
                       )}
@@ -538,6 +691,25 @@ export default function Pipeline() {
           )}
         </DialogContent>
       </Dialog>
+
+      {handoffData && pendingAssign && (
+        <HandoffNoteModal
+          open={!!handoffData}
+          fromName={handoffData.fromUser ?? undefined}
+          toName={handoffData.toUser}
+          onConfirm={async (note) => {
+            await doAssignLead(pendingAssign.lead_id, pendingAssign.assigned_to, note || null);
+            setHandoffData(null);
+            setPendingAssign(null);
+          }}
+          onSkip={async () => {
+            await doAssignLead(pendingAssign.lead_id, pendingAssign.assigned_to, null);
+            setHandoffData(null);
+            setPendingAssign(null);
+          }}
+          onClose={() => { setHandoffData(null); setPendingAssign(null); }}
+        />
+      )}
     </div>
   );
 }

@@ -41,6 +41,41 @@ async function getPoolInited() {
     unsubscribed_at TIMESTAMPTZ,
     email_opened BOOLEAN DEFAULT FALSE
   )`).catch(() => {});
+  await pool.query(`CREATE TABLE IF NOT EXISTS team_members (
+    id SERIAL PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    user_id TEXT,
+    email TEXT NOT NULL,
+    display_name TEXT,
+    role TEXT NOT NULL DEFAULT 'operator',
+    invited_by TEXT,
+    invited_at TIMESTAMPTZ DEFAULT NOW(),
+    joined_at TIMESTAMPTZ,
+    last_active_at TIMESTAMPTZ,
+    is_active BOOLEAN DEFAULT TRUE
+  )`).catch(() => {});
+  await pool.query(`CREATE TABLE IF NOT EXISTS team_invites (
+    id SERIAL PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'operator',
+    token TEXT NOT NULL UNIQUE,
+    invited_by TEXT,
+    invited_at TIMESTAMPTZ DEFAULT NOW(),
+    expires_at TIMESTAMPTZ,
+    accepted_at TIMESTAMPTZ
+  )`).catch(() => {});
+  await pool.query(`CREATE TABLE IF NOT EXISTS lead_assignments (
+    id SERIAL PRIMARY KEY,
+    lead_id TEXT NOT NULL UNIQUE,
+    assigned_to TEXT,
+    assigned_by TEXT,
+    workspace_id TEXT NOT NULL,
+    assigned_at TIMESTAMPTZ DEFAULT NOW(),
+    handoff_note TEXT,
+    handoff_dismissed BOOLEAN DEFAULT FALSE
+  )`).catch(() => {});
+  await pool.query(`ALTER TABLE lead_notes ADD COLUMN IF NOT EXISTS note_type TEXT DEFAULT 'note'`).catch(() => {});
   return pool;
 }
 
@@ -483,6 +518,153 @@ function apiPlugin() {
             res.statusCode = 500;
             res.end(JSON.stringify({ error: err.message }));
           }
+        // ── Team Members ──────────────────────────────────────────────────────
+        } else if (url === "/api/team-members" && req.method === "GET") {
+          const workspace_id = qs.get("workspace_id");
+          if (!workspace_id) { res.statusCode = 400; res.end(JSON.stringify({ error: "workspace_id required" })); return; }
+          const pool = await getPoolInited();
+          const { rows } = await pool.query("SELECT * FROM team_members WHERE workspace_id=$1 ORDER BY invited_at ASC", [workspace_id]);
+          res.end(JSON.stringify(rows));
+
+        } else if (url === "/api/team-members/me" && req.method === "GET") {
+          const user_id = qs.get("user_id"); const workspace_id = qs.get("workspace_id");
+          if (!user_id) { res.statusCode = 400; res.end(JSON.stringify({ error: "user_id required" })); return; }
+          const pool = await getPoolInited();
+          let row: any = null;
+          if (workspace_id) {
+            const { rows } = await pool.query("SELECT * FROM team_members WHERE user_id=$1 AND workspace_id=$2 AND is_active=TRUE LIMIT 1", [user_id, workspace_id]);
+            row = rows[0] || null;
+          }
+          if (!row) {
+            const { rows } = await pool.query("SELECT * FROM team_members WHERE user_id=$1 AND is_active=TRUE ORDER BY joined_at ASC LIMIT 1", [user_id]);
+            row = rows[0] || null;
+          }
+          res.end(JSON.stringify(row || null));
+
+        } else if (url === "/api/team-members/invite" && req.method === "POST") {
+          const { workspace_id, email, role, invited_by, invited_by_name, app_url } = body;
+          if (!workspace_id || !email || !role) { res.statusCode = 400; res.end(JSON.stringify({ error: "workspace_id, email, role required" })); return; }
+          const pool = await getPoolInited();
+          const existing = await pool.query("SELECT id FROM team_members WHERE workspace_id=$1 AND email=$2 AND is_active=TRUE", [workspace_id, email]);
+          if (existing.rows.length > 0) { res.statusCode = 409; res.end(JSON.stringify({ error: "Member already in this workspace" })); return; }
+          const { randomBytes } = await import("crypto");
+          const token = randomBytes(32).toString("hex");
+          const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+          await pool.query("INSERT INTO team_invites (workspace_id, email, role, token, invited_by, expires_at) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (token) DO NOTHING", [workspace_id, email, role, token, invited_by || null, expiresAt]);
+          const joinUrl = `${app_url || `https://${process.env.REPLIT_DEV_DOMAIN || "localhost:5000"}`}/join?token=${token}`;
+          const roleLabel: Record<string,string> = { admin: "Admin", growth_manager: "Growth Manager", operator: "Outreach Operator", va: "Virtual Assistant", observer: "Observer" };
+          const apiKey = process.env.RESEND_API_KEY;
+          if (apiKey) {
+            try {
+              const { Resend } = await import("resend");
+              const resend = new Resend(apiKey);
+              await resend.emails.send({
+                from: "OpsHelm OS <onboarding@resend.dev>",
+                to: [email],
+                subject: "You have been invited to join OpsHelm OS",
+                text: `${invited_by_name || "Your team"} has invited you to join OpsHelm OS as ${roleLabel[role] || role}.\n\nClick to accept:\n${joinUrl}\n\nThis link expires in 7 days.`,
+                html: `<p>${invited_by_name || "Your team"} has invited you to join <strong>OpsHelm OS</strong> as <strong>${roleLabel[role] || role}</strong>.</p><p><a href="${joinUrl}" style="background:#3ab4d4;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block;margin:12px 0">Accept Invitation</a></p><p style="font-size:12px;color:#666">This link expires in 7 days.</p>`,
+              });
+            } catch (e: any) { console.warn("[invite-email]", e.message); }
+          }
+          res.end(JSON.stringify({ token, joinUrl }));
+
+        } else if (url === "/api/team-invites/verify" && req.method === "GET") {
+          const token = qs.get("token");
+          if (!token) { res.statusCode = 400; res.end(JSON.stringify({ error: "token required" })); return; }
+          const pool = await getPoolInited();
+          const { rows } = await pool.query("SELECT workspace_id, email, role FROM team_invites WHERE token=$1 AND accepted_at IS NULL AND expires_at > NOW()", [token]);
+          if (!rows.length) { res.statusCode = 400; res.end(JSON.stringify({ error: "Invalid or expired invite link" })); return; }
+          res.end(JSON.stringify(rows[0]));
+
+        } else if (url === "/api/team-members/join" && req.method === "POST") {
+          const { token, user_id, email, display_name } = body;
+          if (!token || !user_id) { res.statusCode = 400; res.end(JSON.stringify({ error: "token and user_id required" })); return; }
+          const pool = await getPoolInited();
+          const { rows: invRows } = await pool.query("SELECT * FROM team_invites WHERE token=$1 AND accepted_at IS NULL AND expires_at > NOW()", [token]);
+          if (!invRows.length) { res.statusCode = 400; res.end(JSON.stringify({ error: "Invalid or expired invite link" })); return; }
+          const inv = invRows[0];
+          await pool.query("UPDATE team_invites SET accepted_at=NOW() WHERE id=$1", [inv.id]);
+          const existing = await pool.query("SELECT id FROM team_members WHERE workspace_id=$1 AND user_id=$2", [inv.workspace_id, user_id]);
+          if (existing.rows.length) {
+            await pool.query("UPDATE team_members SET is_active=TRUE, role=$1, joined_at=NOW() WHERE workspace_id=$2 AND user_id=$3", [inv.role, inv.workspace_id, user_id]);
+          } else {
+            await pool.query("INSERT INTO team_members (workspace_id, user_id, email, display_name, role, invited_by, joined_at) VALUES ($1,$2,$3,$4,$5,$6,NOW())", [inv.workspace_id, user_id, email || inv.email, display_name || null, inv.role, inv.invited_by || null]);
+          }
+          res.end(JSON.stringify({ workspace_id: inv.workspace_id, role: inv.role }));
+
+        } else if (url.startsWith("/api/team-members/") && url.endsWith("/last-active") && req.method === "PATCH") {
+          const id = url.split("/")[3];
+          const pool = await getPoolInited();
+          await pool.query("UPDATE team_members SET last_active_at=NOW() WHERE id=$1", [id]);
+          res.end(JSON.stringify({ ok: true }));
+
+        } else if (url.startsWith("/api/team-members/") && req.method === "PATCH") {
+          const id = url.split("/")[3];
+          const { role, display_name } = body;
+          const pool = await getPoolInited();
+          const sets: string[] = []; const params: any[] = [];
+          if (role) { params.push(role); sets.push(`role=$${params.length}`); }
+          if (display_name) { params.push(display_name); sets.push(`display_name=$${params.length}`); }
+          if (!sets.length) { res.statusCode = 400; res.end(JSON.stringify({ error: "Nothing to update" })); return; }
+          params.push(id);
+          await pool.query(`UPDATE team_members SET ${sets.join(",")} WHERE id=$${params.length}`, params);
+          res.end(JSON.stringify({ ok: true }));
+
+        } else if (url.startsWith("/api/team-members/") && req.method === "DELETE") {
+          const id = url.split("/")[3];
+          const pool = await getPoolInited();
+          await pool.query("UPDATE team_members SET is_active=FALSE WHERE id=$1", [id]);
+          await pool.query("UPDATE lead_assignments SET assigned_to=NULL WHERE assigned_to=(SELECT user_id FROM team_members WHERE id=$1)", [id]);
+          res.end(JSON.stringify({ ok: true }));
+
+        // ── Lead Assignments ──────────────────────────────────────────────────
+        } else if (url === "/api/lead-assignments" && req.method === "GET") {
+          const lead_id = qs.get("lead_id"); const assigned_to = qs.get("assigned_to"); const workspace_id = qs.get("workspace_id");
+          const pool = await getPoolInited();
+          if (lead_id) {
+            const { rows } = await pool.query("SELECT * FROM lead_assignments WHERE lead_id=$1 LIMIT 1", [lead_id]);
+            res.end(JSON.stringify(rows[0] || null));
+          } else if (assigned_to) {
+            const { rows } = await pool.query("SELECT lead_id FROM lead_assignments WHERE assigned_to=$1", [assigned_to]);
+            res.end(JSON.stringify(rows.map((r: any) => r.lead_id)));
+          } else if (workspace_id) {
+            const { rows } = await pool.query("SELECT * FROM lead_assignments WHERE workspace_id=$1 ORDER BY assigned_at DESC", [workspace_id]);
+            res.end(JSON.stringify(rows));
+          } else { res.statusCode = 400; res.end(JSON.stringify({ error: "lead_id, assigned_to, or workspace_id required" })); }
+
+        } else if (url === "/api/lead-assignments" && req.method === "POST") {
+          const { lead_id, assigned_to, assigned_by, workspace_id, handoff_note } = body;
+          if (!lead_id || !workspace_id) { res.statusCode = 400; res.end(JSON.stringify({ error: "lead_id and workspace_id required" })); return; }
+          const pool = await getPoolInited();
+          const { rows } = await pool.query(
+            `INSERT INTO lead_assignments (lead_id, assigned_to, assigned_by, workspace_id, handoff_note, handoff_dismissed) VALUES ($1,$2,$3,$4,$5,FALSE) ON CONFLICT (lead_id) DO UPDATE SET assigned_to=$2, assigned_by=$3, assigned_at=NOW(), handoff_note=$5, handoff_dismissed=FALSE RETURNING *`,
+            [lead_id, assigned_to || null, assigned_by || null, workspace_id, handoff_note || null]
+          );
+          if (handoff_note && assigned_to) {
+            await pool.query("INSERT INTO lead_notes (lead_id, content, created_by, note_type) VALUES ($1,$2,$3,'handoff')", [lead_id, handoff_note, assigned_by || null]);
+          }
+          res.end(JSON.stringify(rows[0]));
+
+        } else if (url === "/api/bulk-assign" && req.method === "POST") {
+          const { lead_ids, assigned_to, assigned_by, workspace_id } = body;
+          if (!Array.isArray(lead_ids) || !workspace_id) { res.statusCode = 400; res.end(JSON.stringify({ error: "lead_ids and workspace_id required" })); return; }
+          const pool = await getPoolInited();
+          for (const lead_id of lead_ids) {
+            await pool.query(
+              `INSERT INTO lead_assignments (lead_id, assigned_to, assigned_by, workspace_id, handoff_dismissed) VALUES ($1,$2,$3,$4,FALSE) ON CONFLICT (lead_id) DO UPDATE SET assigned_to=$2, assigned_by=$3, assigned_at=NOW(), handoff_dismissed=FALSE`,
+              [lead_id, assigned_to || null, assigned_by || null, workspace_id]
+            );
+          }
+          res.end(JSON.stringify({ assigned: lead_ids.length }));
+
+        } else if (url === "/api/lead-assignments/dismiss-handoff" && req.method === "PATCH") {
+          const { lead_id } = body;
+          if (!lead_id) { res.statusCode = 400; res.end(JSON.stringify({ error: "lead_id required" })); return; }
+          const pool = await getPoolInited();
+          await pool.query("UPDATE lead_assignments SET handoff_dismissed=TRUE WHERE lead_id=$1", [lead_id]);
+          res.end(JSON.stringify({ ok: true }));
+
         } else {
           res.statusCode = 404;
           res.end(JSON.stringify({ error: "Not found" }));

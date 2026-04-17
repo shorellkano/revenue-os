@@ -38,8 +38,10 @@ Multi-brand growth operating system for managing lead pipelines across Storvo, Z
 | `/templates` | Templates | Template builder with tokens, A/B variants, approval |
 | `/outreach` | Outreach | Send queue — email via Resend, manual for other platforms |
 | `/followups` | FollowUps | Day 3 and Day 7 follow-up queue with auto-scheduling |
-| `/pipeline` | Pipeline | Kanban board of all 9 lead stages + CSV export |
+| `/pipeline` | Pipeline | Kanban board of all 9 lead stages + CSV export + bulk lead assignment |
 | `/analytics` | Analytics | KPIs, pipeline funnel, 7-day send chart, brand/campaign tables, weekly reports |
+| `/team` | Team | Invite members, manage roles, view activity feed with handoff notes (admin only) |
+| `/join` | JoinWorkspace | Public token-accept page for invite links |
 
 ## Lead Scoring & Routing
 
@@ -72,6 +74,49 @@ Credentials stored in `user_metadata`: `wa_phone_id`, `wa_token`, `wa_daily_limi
 - `platformUrl()` in DailyBriefing and Outreach now maps `whatsapp` to `https://wa.me/{digits}`.
 - `whatsapp` platform type is in the Supabase enum; WA leads use the existing `handle` column for the phone number.
 
+## Team & VA Mode
+
+Multi-user workspaces with role-based access control.
+
+**Workspace model**: `workspace_id` = admin's `user_id`, stored in `user_metadata.workspace_id`. Solo founders default to their own user ID.
+
+**Roles**: `admin`, `growth_manager`, `operator`, `va`, `observer`
+
+| Role | Can see revenue | Sees all leads | Can edit templates | Can manage team |
+|---|---|---|---|---|
+| Admin | Yes | Yes | Yes | Yes |
+| Growth Manager | Yes | Yes | Yes | No |
+| Operator | Yes | Assigned only | No | No |
+| VA | No | Assigned only | No | No |
+| Observer | Yes | Yes (read-only) | No | No |
+
+**Key files**:
+- `src/hooks/useTeamRole.ts` — role detection hook + capability flags
+- `src/pages/Team.tsx` — invite form, member list with role badges, activity panel with handoff highlighting
+- `src/pages/JoinWorkspace.tsx` — public token-accept + Supabase sign-in/sign-up flow
+- `src/components/HandoffNoteModal.tsx` — handoff note dialog when reassigning a lead
+
+**Local PostgreSQL tables**:
+- `team_members` — `workspace_id`, `user_id`, `email`, `display_name`, `role`, `invited_by`, `is_active`, `last_active_at`
+- `team_invites` — `workspace_id`, `email`, `role`, `token`, `invited_by`, `accepted_at`, `expires_at`
+- `lead_assignments` — `lead_id`, `assigned_to`, `assigned_by`, `workspace_id`, `handoff_note`, `dismissed_at`
+- `lead_notes` — has `note_type` column (values: `note`, `reminder`, `handoff`, `system`)
+
+**API routes** (in both `vite.config.ts` dev and `server.cjs` prod):
+- `GET /api/team-members?workspace_id=` — list members
+- `GET /api/team-members/me?user_id=&workspace_id=` — get my member record
+- `POST /api/team-members/invite` — invite via email with Resend
+- `GET /api/team-invites/verify?token=` — verify token
+- `POST /api/team-members/join` — accept invite + set workspace_id in user_metadata
+- `PATCH /api/team-members/:id` — update role/display name
+- `DELETE /api/team-members/:id` — deactivate member
+- `GET /api/lead-assignments?workspace_id=` — fetch all assignments
+- `POST /api/lead-assignments` — assign a lead (with optional handoff note)
+- `POST /api/bulk-assign` — bulk assign multiple lead IDs
+- `POST /api/lead-assignments/:id/dismiss-handoff` — mark handoff as read
+
+**Pipeline bulk assign**: Admins and Growth Managers see a "Bulk Assign" button that toggles checkbox select mode on lead cards. Once leads are selected, a dropdown + Assign button appear to assign them in bulk to any active team member.
+
 ## Phase Status
 
 - ✅ Phase 0 — Auth, brands, campaigns, CSV import, duplicate detection
@@ -79,6 +124,7 @@ Credentials stored in `user_metadata`: `wa_phone_id`, `wa_token`, `wa_daily_limi
 - ✅ Phase 2 — Template builder (tokens, A/B variants, approval workflow), outreach queue (email via Resend, manual for Instagram/TikTok/LinkedIn/WhatsApp)
 - ✅ Phase 3 — Follow-up scheduler: auto-schedules Day 3 on outreach, Day 7 on Day 3 completion; Follow-ups page shows due/overdue queue with send/mark-sent per platform
 - ✅ Phase 4 — Analytics page with KPI cards, pipeline funnel bar chart, 7-day messages chart, brand/campaign breakdown tables, weekly report generator with historical snapshots
+- ✅ Phase 5 — Team & VA Mode: multi-user workspaces, 5 roles (admin/growth_manager/operator/va/observer), crypto-token email invites, role-based nav + DailyBriefing visibility, lead assignments, bulk assign in Pipeline, HandoffNoteModal, JoinWorkspace public page
 
 ## Database (Supabase)
 

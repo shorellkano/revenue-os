@@ -21,6 +21,8 @@ import FollowUps from "@/pages/FollowUps";
 import Analytics from "@/pages/Analytics";
 import Settings from "@/pages/Settings";
 import InboundDMSetup from "@/pages/InboundDMSetup";
+import Team from "@/pages/Team";
+import JoinWorkspace from "@/pages/JoinWorkspace";
 import NotFound from "@/pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -63,6 +65,8 @@ const App = () => (
             <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
             <Route path="/inbound-dm" element={<ProtectedRoute><InboundDMSetup /></ProtectedRoute>} />
+            <Route path="/team" element={<ProtectedRoute><Team /></ProtectedRoute>} />
+            <Route path="/join" element={<JoinWorkspace />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

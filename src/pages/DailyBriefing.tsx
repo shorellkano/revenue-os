@@ -9,11 +9,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import {
   Copy, CheckCheck, Send, MessageSquare, Star, Zap,
-  AlertTriangle, ExternalLink, CalendarClock, ArrowRight, Bell,
+  AlertTriangle, ExternalLink, CalendarClock, ArrowRight, Bell, Eye, Users,
 } from "lucide-react";
 import { Tables } from "@/integrations/supabase/types";
 import { logSystemNote } from "@/components/LeadNotesPanel";
 import { EmailPreviewModal, EmailPreviewData } from "@/components/EmailPreviewModal";
+import { useTeamRole, ROLE_LABELS } from "@/hooks/useTeamRole";
 
 type Lead = Tables<"leads">;
 type Campaign = Tables<"campaigns">;
@@ -200,6 +201,7 @@ function LeadHandle({ lead, campaign }: { lead: Lead; campaign: Campaign }) {
 export default function DailyBriefing() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const { role, seesOnlyAssigned, isObserver, canSeeRevenue } = useTeamRole();
 
   const senderName =
     (user?.user_metadata?.full_name as string) ||
@@ -225,6 +227,7 @@ export default function DailyBriefing() {
 
   const [copiedIds, setCopiedIds] = useState<Set<string>>(new Set());
   const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
+  const [assignedLeadIds, setAssignedLeadIds] = useState<Set<string> | null>(null);
 
   // Email send state
   type PendingEmail = { item: ReadyItem; isFollowUp: false } | { item: FollowUpItem; isFollowUp: true };
@@ -338,6 +341,14 @@ export default function DailyBriefing() {
   useEffect(() => {
     loadAll();
   }, []);
+
+  useEffect(() => {
+    if (!seesOnlyAssigned || !user?.id) { setAssignedLeadIds(null); return; }
+    fetch(`/api/lead-assignments?assigned_to=${encodeURIComponent(user.id)}`)
+      .then((r) => r.json())
+      .then((ids: string[]) => setAssignedLeadIds(new Set(Array.isArray(ids) ? ids : [])))
+      .catch(() => setAssignedLeadIds(new Set()));
+  }, [seesOnlyAssigned, user?.id]);
 
   async function loadAll() {
     setLoading(true);
@@ -611,6 +622,14 @@ export default function DailyBriefing() {
   const totalAttention =
     followUps.length + readyLeads.length + repliedLeads.length + hotLeads.length;
 
+  const filteredReadyLeads = (seesOnlyAssigned && assignedLeadIds !== null)
+    ? readyLeads.filter((item) => assignedLeadIds.has(item.lead.id))
+    : readyLeads;
+
+  const filteredFollowUps = (seesOnlyAssigned && assignedLeadIds !== null)
+    ? followUps.filter((item) => assignedLeadIds.has(item.lead.id))
+    : followUps;
+
   if (loading) {
     return (
       <div className="space-y-8 max-w-3xl">
@@ -637,6 +656,21 @@ export default function DailyBriefing() {
   return (
     <div className="space-y-10 max-w-3xl pb-10">
 
+      {/* ── Observer banner ─────────────────────────────────────────── */}
+      {isObserver && (
+        <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl border bg-slate-50 dark:bg-slate-900/40 text-sm text-muted-foreground">
+          <Eye className="w-4 h-4 shrink-0" />
+          <span>You have read-only Observer access. No actions can be taken from this view.</span>
+        </div>
+      )}
+
+      {seesOnlyAssigned && (
+        <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-cyan-200 dark:border-cyan-800/40 bg-cyan-50/50 dark:bg-cyan-900/10 text-sm text-cyan-700 dark:text-cyan-300">
+          <Users className="w-4 h-4 shrink-0" />
+          <span>Showing only your assigned leads. Contact your admin to assign more leads to your queue.</span>
+        </div>
+      )}
+
       {/* ── Greeting ─────────────────────────────────────────────────── */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight">
@@ -650,7 +684,7 @@ export default function DailyBriefing() {
       </div>
 
       {/* ── Campaign progress bars ─────────────────────────────────────── */}
-      {brandsData.length > 0 && (
+      {canSeeRevenue && brandsData.length > 0 && (
         <div
           className="rounded-2xl border px-5 py-4 space-y-3"
           style={{ background: "hsl(219 47% 9%)", borderColor: "rgba(255,255,255,0.07)" }}
@@ -739,15 +773,15 @@ export default function DailyBriefing() {
           icon={<CalendarClock className="w-4 h-4 text-white" />}
           title="Follow up today"
           subtitle="Overdue first. Copy the message and send it manually."
-          count={followUps.length}
+          count={filteredFollowUps.length}
           accentClass="bg-rose-500"
         />
 
-        {followUps.length === 0 ? (
-          <EmptySection label="No follow-ups due today." />
+        {filteredFollowUps.length === 0 ? (
+          <EmptySection label={seesOnlyAssigned ? "No follow-ups assigned to you today." : "No follow-ups due today."} />
         ) : (
           <div className="space-y-3">
-            {followUps.map((item) => {
+            {filteredFollowUps.map((item) => {
               const { schedule, lead, campaign, brand, template } = item;
               const overdue = daysOverdue(schedule.scheduled_for);
               const label = schedule.scheduled_type === "day3" ? "Day 3" : "Day 7";
@@ -856,15 +890,15 @@ export default function DailyBriefing() {
           icon={<Send className="w-4 h-4 text-white" />}
           title="Ready to outreach"
           subtitle="Qualified leads within today's daily limit. Copy message, send it, then mark as sent."
-          count={readyLeads.length}
+          count={filteredReadyLeads.length}
           accentClass="bg-cyan-600"
         />
 
-        {readyLeads.length === 0 ? (
-          <EmptySection label="No qualified leads within today's limit. Add more leads or increase your daily limit." />
+        {filteredReadyLeads.length === 0 ? (
+          <EmptySection label={seesOnlyAssigned ? "No leads assigned to you. Your admin will assign leads to your queue." : "No qualified leads within today's limit. Add more leads or increase your daily limit."} />
         ) : (
           <div className="space-y-3">
-            {readyLeads.map((item) => {
+            {filteredReadyLeads.map((item) => {
               const { lead, campaign, brand, template } = item;
               const copyId = `ready-${lead.id}`;
               const message = template
@@ -979,7 +1013,7 @@ export default function DailyBriefing() {
       </div>
 
       {/* ── Section 3: Replied — needs response ───────────────────────── */}
-      <div>
+      {!seesOnlyAssigned && <div>
         <SectionHeader
           icon={<MessageSquare className="w-4 h-4 text-white" />}
           title="Replied — needs your response"
@@ -1068,10 +1102,10 @@ export default function DailyBriefing() {
             </Link>
           </div>
         )}
-      </div>
+      </div>}
 
       {/* ── Section 4: Hot — demo booked, not yet converted ───────────── */}
-      <div>
+      {!seesOnlyAssigned && <div>
         <SectionHeader
           icon={<Zap className="w-4 h-4 text-white" />}
           title="Hot — demo booked, close the deal"
@@ -1153,7 +1187,7 @@ export default function DailyBriefing() {
             })}
           </div>
         )}
-      </div>
+      </div>}
 
       <EmailPreviewModal
         open={!!pendingEmail}
