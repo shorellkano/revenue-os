@@ -53,7 +53,20 @@ const BLANK_FORM = {
   subject: "",
   body: "",
   cta: "",
+  emailPreviewText: "",
+  emailPlainText: "",
 };
+
+function parseEmailMeta(cta: string | null): { preview_text: string; plain_text: string } {
+  if (!cta) return { preview_text: "", plain_text: "" };
+  try {
+    const p = JSON.parse(cta);
+    if (p && typeof p === "object" && ("preview_text" in p || "plain_text" in p)) {
+      return { preview_text: p.preview_text || "", plain_text: p.plain_text || "" };
+    }
+  } catch {}
+  return { preview_text: "", plain_text: "" };
+}
 
 const DELETED_KEY = "opshelm_deleted_templates";
 
@@ -143,13 +156,18 @@ export default function Templates() {
   }
 
   function openEdit(t: Template) {
+    const camp = campaigns.find((c) => c.id === t.campaign_id);
+    const isEmail = camp?.platform === "email";
+    const emailMeta = isEmail ? parseEmailMeta(t.cta) : { preview_text: "", plain_text: "" };
     setEditTarget(t);
     setForm({
       template_type: t.template_type as "day1" | "day3" | "day7",
       variant: (t.variant || "A") as "A" | "B",
       subject: t.subject || "",
       body: t.body || "",
-      cta: t.cta || "",
+      cta: isEmail ? "" : (t.cta || ""),
+      emailPreviewText: emailMeta.preview_text,
+      emailPlainText: emailMeta.plain_text,
     });
     setDialogOpen(true);
   }
@@ -195,13 +213,17 @@ export default function Templates() {
         return;
       }
     }
+    const ctaToSave = isEmailCampaign
+      ? JSON.stringify({ preview_text: form.emailPreviewText || "", plain_text: form.emailPlainText || "" })
+      : (form.cta || null);
+
     const payload = {
       campaign_id: selectedCampaign,
       template_type: form.template_type,
       variant: form.variant,
       subject: form.subject || null,
       body: form.body,
-      cta: form.cta || null,
+      cta: ctaToSave,
     };
     if (editTarget) {
       const { error } = await supabase.from("templates").update(payload).eq("id", editTarget.id);
@@ -489,15 +511,45 @@ export default function Templates() {
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <Label>Call to Action (CTA)</Label>
-                <Input
-                  placeholder="e.g. Would love to send you access. Are you open to it?"
-                  value={form.cta}
-                  onChange={(e) => setForm((f) => ({ ...f, cta: e.target.value }))}
-                  data-testid="input-cta"
-                />
-              </div>
+              {isEmailCampaign ? (
+                <>
+                  <div className="space-y-1.5">
+                    <Label>Preview Text</Label>
+                    <Input
+                      placeholder="e.g. Quick question about your growth strategy..."
+                      value={form.emailPreviewText}
+                      onChange={(e) => setForm((f) => ({ ...f, emailPreviewText: e.target.value }))}
+                      data-testid="input-email-preview-text"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Shown in inbox previews before the email is opened (50-100 chars works best).
+                    </p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Plain Text Fallback</Label>
+                    <Textarea
+                      placeholder="Plain text version for email clients that don't render HTML..."
+                      value={form.emailPlainText}
+                      onChange={(e) => setForm((f) => ({ ...f, emailPlainText: e.target.value }))}
+                      className="min-h-[80px] font-mono text-sm"
+                      data-testid="textarea-email-plain-text"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      If blank, the message body is used as the plain text fallback.
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-1.5">
+                  <Label>Call to Action (CTA)</Label>
+                  <Input
+                    placeholder="e.g. Would love to send you access. Are you open to it?"
+                    value={form.cta}
+                    onChange={(e) => setForm((f) => ({ ...f, cta: e.target.value }))}
+                    data-testid="input-cta"
+                  />
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 pt-2">
                 <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
@@ -509,16 +561,26 @@ export default function Templates() {
 
             <TabsContent value="preview">
               <div className="bg-muted/40 rounded-xl p-5 space-y-3 text-sm">
-                {isEmailCampaign && form.subject && (
-                  <div>
-                    <span className="font-semibold text-muted-foreground">Subject: </span>
-                    <span>{resolvePreview(form.subject)}</span>
+                {isEmailCampaign && (
+                  <div className="rounded-lg border divide-y bg-white dark:bg-neutral-900 text-xs">
+                    {form.subject && (
+                      <div className="grid grid-cols-[80px_1fr] px-3 py-2 gap-2">
+                        <span className="text-muted-foreground font-medium">Subject</span>
+                        <span className="font-semibold">{resolvePreview(form.subject)}</span>
+                      </div>
+                    )}
+                    {form.emailPreviewText && (
+                      <div className="grid grid-cols-[80px_1fr] px-3 py-2 gap-2">
+                        <span className="text-muted-foreground font-medium">Preview</span>
+                        <span className="italic text-muted-foreground">{resolvePreview(form.emailPreviewText)}</span>
+                      </div>
+                    )}
                   </div>
                 )}
                 <div className="whitespace-pre-wrap leading-relaxed">
                   {form.body ? resolvePreview(form.body) : <span className="text-muted-foreground italic">Write your message body to see preview…</span>}
                 </div>
-                {form.cta && (
+                {!isEmailCampaign && form.cta && (
                   <div className="pt-2 border-t">
                     <span className="font-semibold text-muted-foreground">CTA: </span>
                     <span>{resolvePreview(form.cta)}</span>

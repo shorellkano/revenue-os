@@ -1,0 +1,43 @@
+Add Email as a fully functional native outreach channel in OpsHelm OS, powered by Resend.com API.
+
+PART 1 — Settings Configuration
+Add an Email section to the Settings page:
+- Sender name (e.g. "Tobi from Storvo")
+- Sender email address (e.g. outreach@storvo.co)
+- Resend API key field (get from resend.com)
+- Reply-to email address
+- Daily send limit (default: 100 emails per day)
+- A Send Test Email button that sends a test to an address the operator enters
+
+Store the Resend API key encrypted. Never show it in plaintext after save.
+
+PART 2 — Email is different from DM channels
+Unlike Instagram and WhatsApp where the operator manually sends, Email can be sent directly from OpsHelm using the Resend API. This means:
+
+- Email leads in the Daily Briefing queue show a Send Now button, not just Copy Message
+- When Send Now is clicked, OpsHelm calls the Resend API and sends the email immediately
+- The lead status updates to OUTD and the send is logged with timestamp
+- The operator still sees a preview of the email before it sends — show a modal with the rendered email: Subject, From, To, Body. Two buttons: Send Now and Edit First.
+
+PART 3 — Email templates
+On the Templates page, Email templates have additional fields not available for DM channels:
+- Subject line (required, with personalization token support)
+- Preview text (the line that shows in inbox before opening)
+- Email body (supports longer form content than DM templates)
+- Plain text fallback
+
+Same personalization tokens apply: {{first_name}}, {{company_name}}, {{product_signal}}, {{brand_name}}, {{signup_link}}, {{sender_name}}.
+
+PART 4 — Tracking
+When OpsHelm sends an email via Resend, store the Resend message ID against the lead's message log. Use Resend webhooks to update lead status automatically:
+- Email opened → log "Email opened" in lead activity timeline
+- Link clicked → set signup_link_clicked = true on the lead
+- Email bounced → set lead status to ARCH with archived_reason = "Email bounced"
+- Unsubscribed → set lead status to ARCH with archived_reason = "Unsubscribed"
+
+Create a Resend webhook endpoint at /api/webhooks/resend that handles these four events.
+
+PART 5 — Follow-up sequences for email
+Email follow-ups on Day 3 and Day 7 work the same as other channels but can be sent directly from OpsHelm without the operator going to an external app. When a follow-up is due, it appears in the Daily Briefing with a Send Now button, same preview modal, same one-click send.
+
+Add email to the platform enum in the leads table if not already present. Add resend_message_id and email_opened boolean columns to the messages_log table.

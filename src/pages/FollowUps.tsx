@@ -20,6 +20,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { Tables } from "@/integrations/supabase/types";
+import { EmailPreviewModal, EmailPreviewData } from "@/components/EmailPreviewModal";
 
 type FollowUpSchedule = {
   id: string;
@@ -82,6 +83,15 @@ function daysOverdue(scheduledFor: string, today: string): number {
   return Math.floor(diff / (1000 * 60 * 60 * 24));
 }
 
+function parseEmailTemplateMeta(cta: string | null): { preview_text: string; plain_text: string } {
+  if (!cta) return { preview_text: "", plain_text: "" };
+  try {
+    const p = JSON.parse(cta);
+    if (p && typeof p === "object") return { preview_text: p.preview_text || "", plain_text: p.plain_text || "" };
+  } catch {}
+  return { preview_text: "", plain_text: "" };
+}
+
 const TYPE_LABELS: Record<string, string> = {
   day3: "Day 3: Follow-up",
   day7: "Day 7: Final Follow-up",
@@ -103,6 +113,32 @@ export default function FollowUps() {
   const [dailyLimits, setDailyLimits] = useState<Record<string, number>>({});
   const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [emailPreviewItem, setEmailPreviewItem] = useState<FollowUpItem | null>(null);
+  const [emailSending, setEmailSending] = useState(false);
+
+  const emailApiKey = (user?.user_metadata?.resend_api_key as string) || "";
+  const emailSenderAddr = (user?.user_metadata?.email_sender_address as string) || "";
+  const emailReplyTo = (user?.user_metadata?.email_reply_to as string) || "";
+
+  function buildEmailPreview(item: FollowUpItem): EmailPreviewData {
+    const { lead, campaign, brand, template } = item;
+    const bodyText = template ? resolveTokens(template.body, lead, campaign, brand, senderName) : "";
+    const subjectText = template?.subject
+      ? resolveTokens(template.subject, lead, campaign, brand, senderName)
+      : `Following up, ${lead.full_name?.split(" ")[0] || lead.handle}`;
+    const meta = template ? parseEmailTemplateMeta(template.cta) : { preview_text: "", plain_text: "" };
+    const previewText = meta.preview_text ? resolveTokens(meta.preview_text, lead, campaign, brand, senderName) : "";
+    const plainText = meta.plain_text ? resolveTokens(meta.plain_text, lead, campaign, brand, senderName) : "";
+    const fromDisplay = senderName ? `${senderName} <${emailSenderAddr}>` : (emailSenderAddr || "Not configured");
+    return {
+      subject: subjectText,
+      from: fromDisplay,
+      to: lead.handle || "(no email)",
+      body: bodyText,
+      previewText: previewText || undefined,
+      plainText: plainText || undefined,
+    };
+  }
 
   // Sync signup links from Supabase user_metadata to localStorage so they work on any device
   useEffect(() => {
@@ -282,32 +318,49 @@ export default function FollowUps() {
     setReplyActionLoading((prev) => ({ ...prev, [lead.id]: false }));
   }
 
-  async function handleSendEmail(item: FollowUpItem) {
-    if (!item.template) return;
-    const message = resolveTokens(item.template.body, item.lead, item.campaign, item.brand, senderName);
-    const subject = item.template.subject
-      ? resolveTokens(item.template.subject, item.lead, item.campaign, item.brand, senderName)
-      : `Following up, ${item.lead.full_name?.split(" ")[0] || item.lead.handle}`;
+  function handleSendEmail(item: FollowUpItem) {
+    setEmailPreviewItem(item);
+  }
 
-    setActionLoading((prev) => ({ ...prev, [item.schedule.id]: true }));
+  async function confirmEmailSend() {
+    const item = emailPreviewItem;
+    if (!item) return;
+    setEmailSending(true);
+    const preview = buildEmailPreview(item);
     try {
-      const res = await fetch("/api/send-email", {
+      const res = await fetch("/api/send-email-outreach", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to: item.lead.handle, subject, body: message }),
+        body: JSON.stringify({
+          to: item.lead.handle,
+          subject: preview.subject,
+          body: preview.body,
+          plain_text: preview.plainText || undefined,
+          preview_text: preview.previewText || undefined,
+          from_name: senderName,
+          from_email: emailSenderAddr,
+          reply_to: emailReplyTo || undefined,
+          api_key: emailApiKey,
+          lead_id: item.lead.id,
+          campaign_id: item.campaign.id,
+        }),
       });
       const result = await res.json();
       if (!res.ok) {
         toast({ title: "Email failed", description: result.error, variant: "destructive" });
+        setEmailSending(false);
         return;
       }
       await completeFollowUp(item);
-      toast({ title: "Follow-up sent", description: `Email sent to ${item.lead.handle}` });
+      const label = item.schedule.scheduled_type === "day3" ? "Day-3" : "Day-7";
+      const dateStr = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+      logSystemNote(item.lead.id, `${label} email follow-up sent via OpsHelm OS - ${dateStr}`);
+      toast({ title: "Follow-up email sent", description: `Email sent to ${item.lead.handle}` });
+      setEmailPreviewItem(null);
     } catch (err: any) {
       toast({ title: "Error", description: err.message, variant: "destructive" });
-    } finally {
-      setActionLoading((prev) => ({ ...prev, [item.schedule.id]: false }));
     }
+    setEmailSending(false);
   }
 
   async function handleMarkSent(item: FollowUpItem) {
@@ -774,6 +827,15 @@ function UpcomingSection({
           );
         })}
       </div>
+
+      <EmailPreviewModal
+        open={!!emailPreviewItem}
+        onClose={() => { if (!emailSending) setEmailPreviewItem(null); }}
+        onSend={confirmEmailSend}
+        sending={emailSending}
+        preview={emailPreviewItem ? buildEmailPreview(emailPreviewItem) : null}
+        missingCredentials={!emailApiKey || !emailSenderAddr}
+      />
     </div>
   );
 }

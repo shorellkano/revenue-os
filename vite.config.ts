@@ -18,11 +18,30 @@ function copyServerPlugin() {
 }
 
 let _pgPool: any = null;
+let _pgInited = false;
 async function getPool() {
   if (_pgPool) return _pgPool;
   const { Pool } = await import("pg");
   _pgPool = new Pool({ connectionString: process.env.DATABASE_URL });
   return _pgPool;
+}
+async function getPoolInited() {
+  const pool = await getPool();
+  if (_pgInited) return pool;
+  _pgInited = true;
+  await pool.query(`CREATE TABLE IF NOT EXISTS email_tracking (
+    id SERIAL PRIMARY KEY,
+    lead_id TEXT NOT NULL,
+    campaign_id TEXT,
+    resend_message_id TEXT NOT NULL UNIQUE,
+    sent_at TIMESTAMPTZ DEFAULT NOW(),
+    opened_at TIMESTAMPTZ,
+    clicked_at TIMESTAMPTZ,
+    bounced_at TIMESTAMPTZ,
+    unsubscribed_at TIMESTAMPTZ,
+    email_opened BOOLEAN DEFAULT FALSE
+  )`).catch(() => {});
+  return pool;
 }
 
 function apiPlugin() {
@@ -323,6 +342,78 @@ function apiPlugin() {
           try {
             const pool = await getPool();
             await pool.query("DELETE FROM lead_reminders WHERE lead_id=$1", [leadReminderByIdMatch[1]]);
+            res.end(JSON.stringify({ ok: true }));
+          } catch (err: any) { res.statusCode = 500; res.end(JSON.stringify({ error: err.message })); }
+          return;
+        }
+
+        // ── GET /api/email-tracking/:lead_id ─────────────────────────────────
+        const emailTrackMatch = url.match(/^\/api\/email-tracking\/(.+)$/);
+        if (emailTrackMatch && req.method === "GET") {
+          try {
+            const pool = await getPoolInited();
+            const { rows } = await pool.query(
+              "SELECT * FROM email_tracking WHERE lead_id = $1 ORDER BY sent_at DESC LIMIT 10",
+              [emailTrackMatch[1]]
+            );
+            res.end(JSON.stringify(rows));
+          } catch (err: any) { res.statusCode = 500; res.end(JSON.stringify({ error: err.message })); }
+          return;
+        }
+
+        // ── POST /api/send-email-outreach ─────────────────────────────────────
+        if (url === "/api/send-email-outreach" && req.method === "POST") {
+          try {
+            const { to, subject, body: emailBody, plain_text, from_name, from_email, reply_to, api_key, lead_id, campaign_id, preview_text } = body;
+            if (!api_key)    { res.statusCode = 400; res.end(JSON.stringify({ error: "Resend API key not provided. Configure it in Settings." })); return; }
+            if (!to)         { res.statusCode = 400; res.end(JSON.stringify({ error: "Recipient email address (to) is required." })); return; }
+            if (!from_email) { res.statusCode = 400; res.end(JSON.stringify({ error: "Sender email address not configured. Go to Settings to add it." })); return; }
+
+            const fromField = from_name ? `${from_name} <${from_email}>` : from_email;
+            const emailPayload: any = {
+              from: fromField,
+              to: [to],
+              subject: subject || "(no subject)",
+              text: plain_text || emailBody,
+              html: (emailBody || "").replace(/\n/g, "<br>"),
+              ...(reply_to ? { reply_to } : {}),
+            };
+            const resendRes = await fetch("https://api.resend.com/emails", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${api_key}` },
+              body: JSON.stringify(emailPayload),
+            });
+            const resendData = await resendRes.json() as any;
+            if (!resendRes.ok) {
+              const msg = resendData?.message || resendData?.name || `Resend API error ${resendRes.status}`;
+              res.statusCode = 400; res.end(JSON.stringify({ error: msg })); return;
+            }
+            const resend_id = resendData.id || null;
+            if (lead_id && resend_id) {
+              const pool = await getPoolInited();
+              await pool.query(
+                "INSERT INTO email_tracking (lead_id, campaign_id, resend_message_id) VALUES ($1,$2,$3) ON CONFLICT (resend_message_id) DO NOTHING",
+                [lead_id, campaign_id || null, resend_id]
+              ).catch(() => {});
+            }
+            res.end(JSON.stringify({ ok: true, resend_id }));
+          } catch (err: any) { res.statusCode = 500; res.end(JSON.stringify({ error: err.message })); }
+          return;
+        }
+
+        // ── POST /api/webhooks/resend ─────────────────────────────────────────
+        if (url === "/api/webhooks/resend" && req.method === "POST") {
+          try {
+            const type  = body?.type;
+            const msgId = body?.data?.email_id || body?.data?.id;
+            if (msgId) {
+              const pool = await getPoolInited();
+              const now = new Date().toISOString();
+              if (type === "email.opened")    await pool.query("UPDATE email_tracking SET opened_at=$1, email_opened=TRUE WHERE resend_message_id=$2", [now, msgId]).catch(() => {});
+              else if (type === "link.clicked")   await pool.query("UPDATE email_tracking SET clicked_at=$1 WHERE resend_message_id=$2", [now, msgId]).catch(() => {});
+              else if (type === "email.bounced")  await pool.query("UPDATE email_tracking SET bounced_at=$1 WHERE resend_message_id=$2", [now, msgId]).catch(() => {});
+              else if (type === "email.complained") await pool.query("UPDATE email_tracking SET unsubscribed_at=$1 WHERE resend_message_id=$2", [now, msgId]).catch(() => {});
+            }
             res.end(JSON.stringify({ ok: true }));
           } catch (err: any) { res.statusCode = 500; res.end(JSON.stringify({ error: err.message })); }
           return;

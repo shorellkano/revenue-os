@@ -50,6 +50,18 @@ export default function Settings() {
   const [notifySaved, setNotifySaved] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
 
+  // Email Outreach settings
+  const [emailSenderAddr, setEmailSenderAddr] = useState("");
+  const [emailReplyTo, setEmailReplyTo] = useState("");
+  const [emailApiKey, setEmailApiKey] = useState("");
+  const [emailApiKeySaved, setEmailApiKeySaved] = useState(false);
+  const [showEmailApiKey, setShowEmailApiKey] = useState(false);
+  const [emailDailyLimit, setEmailDailyLimit] = useState("100");
+  const [emailSaving, setEmailSaving] = useState(false);
+  const [emailSaved, setEmailSaved] = useState(false);
+  const [emailTestTo, setEmailTestTo] = useState("");
+  const [emailOutreachTesting, setEmailOutreachTesting] = useState(false);
+
   // WhatsApp Business settings
   const [waPhoneId, setWaPhoneId] = useState("");
   const [waToken, setWaToken] = useState("");
@@ -71,8 +83,18 @@ export default function Settings() {
     const name = (user?.user_metadata?.full_name as string) || "";
     setSenderName(name);
 
-    // Load WhatsApp credentials from user_metadata
     const meta = user?.user_metadata as Record<string, unknown> | undefined;
+
+    // Load Email Outreach settings from user_metadata
+    if (meta?.email_sender_address) setEmailSenderAddr(meta.email_sender_address as string);
+    if (meta?.email_reply_to)       setEmailReplyTo(meta.email_reply_to as string);
+    if (meta?.email_daily_limit)    setEmailDailyLimit(String(meta.email_daily_limit));
+    if (meta?.resend_api_key) {
+      setEmailApiKey(meta.resend_api_key as string);
+      setEmailApiKeySaved(true);
+    }
+
+    // Load WhatsApp credentials from user_metadata
     if (meta?.wa_phone_id) setWaPhoneId(meta.wa_phone_id as string);
     if (meta?.wa_daily_limit) setWaDailyLimit(String(meta.wa_daily_limit));
     if (meta?.wa_token) {
@@ -165,6 +187,68 @@ export default function Settings() {
       toast({ title: "Could not send test", description: e.message, variant: "destructive" });
     }
     setSendingTest(false);
+  }
+
+  async function saveEmailSettings() {
+    if (!emailSenderAddr.trim()) {
+      toast({ title: "Enter a sender email address first", variant: "destructive" });
+      return;
+    }
+    if (!emailApiKey.trim()) {
+      toast({ title: "Enter your Resend API key first", variant: "destructive" });
+      return;
+    }
+    setEmailSaving(true);
+    const { error } = await supabase.auth.updateUser({
+      data: {
+        email_sender_address: emailSenderAddr.trim(),
+        email_reply_to: emailReplyTo.trim() || null,
+        resend_api_key: emailApiKey.trim(),
+        email_daily_limit: parseInt(emailDailyLimit) || 100,
+      },
+    });
+    setEmailSaving(false);
+    if (error) {
+      toast({ title: "Could not save email settings", description: error.message, variant: "destructive" });
+    } else {
+      setEmailApiKeySaved(true);
+      setEmailSaved(true);
+      setTimeout(() => setEmailSaved(false), 3000);
+      toast({ title: "Email settings saved" });
+    }
+  }
+
+  async function testEmailOutreach() {
+    if (!emailApiKey.trim() || !emailSenderAddr.trim()) {
+      toast({ title: "Save your email settings first", variant: "destructive" });
+      return;
+    }
+    if (!emailTestTo.trim()) {
+      toast({ title: "Enter a test recipient email address", variant: "destructive" });
+      return;
+    }
+    setEmailOutreachTesting(true);
+    try {
+      const res = await fetch("/api/send-email-outreach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to: emailTestTo.trim(),
+          subject: "Test email from OpsHelm OS",
+          body: `Hi,\n\nThis is a test email from OpsHelm OS.\n\nYour email outreach channel is configured and working correctly.\n\nSent from: ${emailSenderAddr}`,
+          from_name: senderName,
+          from_email: emailSenderAddr.trim(),
+          reply_to: emailReplyTo.trim() || undefined,
+          api_key: emailApiKey.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      toast({ title: "Test email sent!", description: `Check inbox for ${emailTestTo}` });
+    } catch (e: any) {
+      toast({ title: "Test failed", description: e.message, variant: "destructive" });
+    }
+    setEmailOutreachTesting(false);
   }
 
   async function saveWhatsAppSettings() {
@@ -428,6 +512,130 @@ export default function Settings() {
               <p>A plain-text list of every lead due for a Day 3 or Day 7 follow-up that day, with their handle and full name. One direct link back to your Follow-ups page so you can act immediately.</p>
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      {/* Email Outreach Channel */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-2">
+            <Send className="h-4 w-4 text-blue-600" />
+            <CardTitle className="text-base">Email Outreach Channel</CardTitle>
+          </div>
+          <CardDescription>
+            Connect Resend to send emails directly from OpsHelm OS. Email leads show a "Send Now" button instead of Copy.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="email-sender-addr">Sender Email Address <span className="text-destructive">*</span></Label>
+            <Input
+              id="email-sender-addr"
+              type="email"
+              placeholder="e.g. outreach@storvo.co"
+              value={emailSenderAddr}
+              onChange={(e) => setEmailSenderAddr(e.target.value)}
+              data-testid="input-email-sender-addr"
+            />
+            <p className="text-xs text-muted-foreground">
+              Must be a verified sender domain in your Resend account.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="email-reply-to">Reply-To Address</Label>
+            <Input
+              id="email-reply-to"
+              type="email"
+              placeholder="e.g. you@gmail.com (optional)"
+              value={emailReplyTo}
+              onChange={(e) => setEmailReplyTo(e.target.value)}
+              data-testid="input-email-reply-to"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="email-api-key">Resend API Key <span className="text-destructive">*</span></Label>
+            <div className="relative">
+              <Input
+                id="email-api-key"
+                type={showEmailApiKey ? "text" : "password"}
+                placeholder={emailApiKeySaved ? "Key saved (click eye to reveal)" : "re_xxxxxxxxxxxx (from resend.com/api-keys)"}
+                value={emailApiKey}
+                onChange={(e) => { setEmailApiKey(e.target.value); setEmailApiKeySaved(false); }}
+                className="pr-10"
+                data-testid="input-email-api-key"
+              />
+              <button
+                type="button"
+                onClick={() => setShowEmailApiKey((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                tabIndex={-1}
+              >
+                {showEmailApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            {emailApiKeySaved && !showEmailApiKey && (
+              <p className="text-xs text-green-600 flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3" /> API key saved. Click the eye icon to reveal.
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="email-daily-limit">Daily Send Limit</Label>
+            <Input
+              id="email-daily-limit"
+              type="number"
+              min="1"
+              max="10000"
+              value={emailDailyLimit}
+              onChange={(e) => setEmailDailyLimit(e.target.value)}
+              className="w-32"
+              data-testid="input-email-daily-limit"
+            />
+            <p className="text-xs text-muted-foreground">
+              OpsHelm will not show more than this many email leads in the Ready to Outreach section per day.
+            </p>
+          </div>
+
+          <Button
+            className="w-full"
+            onClick={saveEmailSettings}
+            disabled={emailSaving}
+            data-testid="button-save-email-settings"
+          >
+            {emailSaved ? (
+              <><CheckCircle2 className="w-4 h-4 mr-2 text-green-400" /> Saved</>
+            ) : emailSaving ? "Saving..." : (
+              <><Save className="w-4 h-4 mr-2" /> Save Email Settings</>
+            )}
+          </Button>
+
+          <div className="border-t pt-4 space-y-3">
+            <p className="text-xs font-semibold text-foreground">Send Test Email</p>
+            <p className="text-xs text-muted-foreground">
+              Send a test email to confirm your Resend credentials are working.
+            </p>
+            <div className="flex gap-2">
+              <Input
+                type="email"
+                placeholder="test@example.com"
+                value={emailTestTo}
+                onChange={(e) => setEmailTestTo(e.target.value)}
+                className="flex-1"
+                data-testid="input-email-test-to"
+              />
+              <Button
+                variant="outline"
+                onClick={testEmailOutreach}
+                disabled={emailOutreachTesting || !emailTestTo}
+                data-testid="button-email-outreach-test"
+              >
+                {emailOutreachTesting ? "Sending..." : <><Send className="w-4 h-4 mr-1.5" /> Test</>}
+              </Button>
+            </div>
+          </div>
         </CardContent>
       </Card>
 

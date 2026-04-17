@@ -33,6 +33,20 @@ async function initLocalTables() {
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
+  await pgPool.query(`
+    CREATE TABLE IF NOT EXISTS email_tracking (
+      id SERIAL PRIMARY KEY,
+      lead_id TEXT NOT NULL,
+      campaign_id TEXT,
+      resend_message_id TEXT NOT NULL UNIQUE,
+      sent_at TIMESTAMPTZ DEFAULT NOW(),
+      opened_at TIMESTAMPTZ,
+      clicked_at TIMESTAMPTZ,
+      bounced_at TIMESTAMPTZ,
+      unsubscribed_at TIMESTAMPTZ,
+      email_opened BOOLEAN DEFAULT FALSE
+    )
+  `);
   console.log("[DB] Local tables ready");
 }
 initLocalTables().catch((e) => console.error("[DB] Init error:", e.message));
@@ -331,6 +345,109 @@ app.delete("/api/lead-reminders/:leadId", async (req, res) => {
     await pgPool.query("DELETE FROM lead_reminders WHERE lead_id=$1", [req.params.leadId]);
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ── GET /api/email-tracking/:lead_id ─────────────────────────────────────────
+app.get("/api/email-tracking/:lead_id", async (req, res) => {
+  try {
+    const { rows } = await pgPool.query(
+      "SELECT * FROM email_tracking WHERE lead_id = $1 ORDER BY sent_at DESC LIMIT 10",
+      [req.params.lead_id]
+    );
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── POST /api/send-email-outreach ─────────────────────────────────────────────
+app.post("/api/send-email-outreach", async (req, res) => {
+  try {
+    const { to, subject, body, plain_text, from_name, from_email, reply_to, api_key, lead_id, campaign_id, preview_text } = req.body;
+    if (!api_key) return res.status(400).json({ error: "Resend API key not provided. Configure it in Settings." });
+    if (!to)      return res.status(400).json({ error: "Recipient email address (to) is required." });
+    if (!from_email) return res.status(400).json({ error: "Sender email address is not configured. Go to Settings to add it." });
+
+    const fromField = from_name ? `${from_name} <${from_email}>` : from_email;
+
+    const emailPayload = {
+      from: fromField,
+      to: [to],
+      subject: subject || "(no subject)",
+      text: plain_text || body,
+      html: body.replace(/\n/g, "<br>"),
+      ...(reply_to ? { reply_to } : {}),
+      ...(preview_text ? { headers: { "X-Preview-Text": preview_text } } : {}),
+    };
+
+    const resendRes = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${api_key}`,
+      },
+      body: JSON.stringify(emailPayload),
+    });
+    const resendData = await resendRes.json();
+    if (!resendRes.ok) {
+      const msg = resendData?.message || resendData?.name || `Resend API error ${resendRes.status}`;
+      return res.status(400).json({ error: msg });
+    }
+    const resend_id = resendData.id || null;
+
+    // Store tracking record if we have a lead_id and resend_id
+    if (lead_id && resend_id) {
+      try {
+        await pgPool.query(
+          "INSERT INTO email_tracking (lead_id, campaign_id, resend_message_id) VALUES ($1, $2, $3) ON CONFLICT (resend_message_id) DO NOTHING",
+          [lead_id, campaign_id || null, resend_id]
+        );
+      } catch (_trackErr) { /* non-fatal */ }
+    }
+
+    res.json({ ok: true, resend_id });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── POST /api/webhooks/resend ─────────────────────────────────────────────────
+app.post("/api/webhooks/resend", async (req, res) => {
+  try {
+    const event = req.body;
+    const type  = event?.type;
+    const msgId = event?.data?.email_id || event?.data?.id;
+
+    if (!msgId) return res.json({ ok: true, skipped: "no message id" });
+
+    const now = new Date().toISOString();
+
+    if (type === "email.opened") {
+      await pgPool.query(
+        "UPDATE email_tracking SET opened_at = $1, email_opened = TRUE WHERE resend_message_id = $2",
+        [now, msgId]
+      );
+    } else if (type === "link.clicked") {
+      await pgPool.query(
+        "UPDATE email_tracking SET clicked_at = $1 WHERE resend_message_id = $2",
+        [now, msgId]
+      );
+    } else if (type === "email.bounced") {
+      await pgPool.query(
+        "UPDATE email_tracking SET bounced_at = $1 WHERE resend_message_id = $2",
+        [now, msgId]
+      );
+    } else if (type === "email.complained") {
+      await pgPool.query(
+        "UPDATE email_tracking SET unsubscribed_at = $1 WHERE resend_message_id = $2",
+        [now, msgId]
+      );
+    }
+
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ── POST /api/whatsapp-test ───────────────────────────────────────────────────

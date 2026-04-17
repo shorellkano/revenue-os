@@ -47,6 +47,21 @@ Multi-brand growth operating system for managing lead pipelines across Storvo, Z
 - Score 3–4 → `HREV` (human review queue)
 - Score < 3 → `DISC` (discarded)
 
+## Email Outreach Channel (Resend)
+
+Credentials stored in `user_metadata`: `resend_api_key`, `email_sender_address`, `email_reply_to`, `email_daily_limit`.
+
+- **Settings** (`/settings`): Email Outreach card with sender address, reply-to, masked API key (eye toggle), daily limit, Save + Test buttons. Key is stored server-side via `/api/settings` and never exposed in full.
+- **Templates**: Email campaigns add `preview_text` and `plain_text` fields (stored as JSON in the `cta` column). `parseEmailMeta()` helper decodes them.
+- **EmailPreviewModal** (`src/components/EmailPreviewModal.tsx`): Shared modal showing From/To/Subject/Preview text/Body before sending. Warns if credentials are missing. Accepts `onSend` callback.
+- **DailyBriefing**: "Ready to outreach" section shows "Send Now" button for email campaigns (opens EmailPreviewModal). "Follow Up Today" section has the same modal flow for Day 3/Day 7 follow-ups.
+- **FollowUps**: `handleSendEmail` opens EmailPreviewModal. `confirmEmailSend` calls `/api/send-email-outreach`, completes follow-up schedule, and logs a system note.
+- **API routes** (in both `vite.config.ts` dev and `server.cjs` prod):
+  - `POST /api/send-email-outreach` — sends via Resend with user's own API key, stores record in `email_tracking`.
+  - `POST /api/webhooks/resend` — handles `email.opened`, `link.clicked`, `email.bounced`, `email.complained` events.
+  - `GET /api/email-tracking/:lead_id` — returns tracking history for a lead.
+- **Local PostgreSQL** `email_tracking` table: `id`, `lead_id`, `campaign_id`, `message_id`, `to_address`, `subject`, `status`, `sent_at`, `opened_at`, `clicked_at`.
+
 ## WhatsApp Business Integration
 
 Credentials stored in `user_metadata`: `wa_phone_id`, `wa_token`, `wa_daily_limit`.

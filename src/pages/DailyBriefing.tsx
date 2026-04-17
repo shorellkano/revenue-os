@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Tables } from "@/integrations/supabase/types";
 import { logSystemNote } from "@/components/LeadNotesPanel";
+import { EmailPreviewModal, EmailPreviewData } from "@/components/EmailPreviewModal";
 
 type Lead = Tables<"leads">;
 type Campaign = Tables<"campaigns">;
@@ -117,6 +118,15 @@ function daysOverdue(scheduledFor: string): number {
   return Math.floor((today.getTime() - schd.getTime()) / (1000 * 60 * 60 * 24));
 }
 
+function parseEmailTemplateMeta(cta: string | null): { preview_text: string; plain_text: string } {
+  if (!cta) return { preview_text: "", plain_text: "" };
+  try {
+    const p = JSON.parse(cta);
+    if (p && typeof p === "object") return { preview_text: p.preview_text || "", plain_text: p.plain_text || "" };
+  } catch {}
+  return { preview_text: "", plain_text: "" };
+}
+
 function displayName(lead: Lead): string {
   return lead.full_name || lead.handle || "Unknown";
 }
@@ -215,6 +225,98 @@ export default function DailyBriefing() {
 
   const [copiedIds, setCopiedIds] = useState<Set<string>>(new Set());
   const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
+
+  // Email send state
+  type PendingEmail = { item: ReadyItem; isFollowUp: false } | { item: FollowUpItem; isFollowUp: true };
+  const [pendingEmail, setPendingEmail] = useState<PendingEmail | null>(null);
+  const [emailSending, setEmailSending] = useState(false);
+
+  const emailApiKey = (user?.user_metadata?.resend_api_key as string) || "";
+  const emailSenderAddr = (user?.user_metadata?.email_sender_address as string) || "";
+  const emailReplyTo = (user?.user_metadata?.email_reply_to as string) || "";
+  const emailMissingCreds = !emailApiKey || !emailSenderAddr;
+
+  function buildEmailPreview(item: ReadyItem | FollowUpItem): EmailPreviewData {
+    const { lead, campaign, brand, template } = item;
+    const resolvedBody = template ? resolveTokens(template.body, lead, campaign, brand, senderName) : "";
+    const resolvedSubject = template?.subject
+      ? resolveTokens(template.subject, lead, campaign, brand, senderName)
+      : `Hi ${lead.full_name?.split(" ")[0] || lead.handle || "there"}`;
+    const meta = template ? parseEmailTemplateMeta(template.cta) : { preview_text: "", plain_text: "" };
+    const resolvedPreview = meta.preview_text ? resolveTokens(meta.preview_text, lead, campaign, brand, senderName) : "";
+    const resolvedPlain = meta.plain_text ? resolveTokens(meta.plain_text, lead, campaign, brand, senderName) : "";
+    const fromDisplay = senderName ? `${senderName} <${emailSenderAddr}>` : emailSenderAddr;
+    return {
+      subject: resolvedSubject,
+      from: fromDisplay || "Not configured",
+      to: lead.handle || "(no email address)",
+      body: resolvedBody,
+      previewText: resolvedPreview || undefined,
+      plainText: resolvedPlain || undefined,
+    };
+  }
+
+  async function confirmEmailSend() {
+    if (!pendingEmail) return;
+    const { item, isFollowUp } = pendingEmail;
+    const { lead, campaign, template } = item;
+    const preview = buildEmailPreview(item);
+
+    setEmailSending(true);
+    try {
+      const res = await fetch("/api/send-email-outreach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to: lead.handle,
+          subject: preview.subject,
+          body: preview.body,
+          plain_text: preview.plainText || undefined,
+          preview_text: preview.previewText || undefined,
+          from_name: senderName,
+          from_email: emailSenderAddr,
+          reply_to: emailReplyTo || undefined,
+          api_key: emailApiKey,
+          lead_id: lead.id,
+          campaign_id: campaign.id,
+        }),
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error || "Send failed");
+
+      const now = new Date().toISOString();
+      const dateStr = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+
+      if (!isFollowUp) {
+        // Ready item: mark as OUTD + schedule Day 3
+        await supabase.from("messages_log").insert({ lead_id: lead.id, template_id: template?.id || null, sent_at: now, sent_by: user?.id || null, status: "sent" });
+        await supabase.from("leads").update({ status: "OUTD", last_contact_date: now, messages_sent_count: (lead.messages_sent_count || 0) + 1 }).eq("id", lead.id);
+        const day3 = new Date(); day3.setDate(day3.getDate() + 3);
+        await fetch("/api/follow-up-schedules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lead_id: lead.id, scheduled_type: "day3", scheduled_for: day3.toISOString().split("T")[0], status: "pending" }) });
+        setReadyLeads((prev) => prev.filter((r) => r.lead.id !== lead.id));
+        logSystemNote(lead.id, `Email sent via OpsHelm OS - ${dateStr}`);
+        toast({ title: "Email sent!", description: `${displayName(lead)} moved to Outreached. Day 3 follow-up scheduled.` });
+      } else {
+        // Follow-up: complete the schedule
+        const fuItem = item as FollowUpItem;
+        await supabase.from("messages_log").insert({ lead_id: lead.id, template_id: template?.id || null, sent_at: now, sent_by: user?.id || null, status: "sent" });
+        await supabase.from("leads").update({ last_contact_date: now, messages_sent_count: (lead.messages_sent_count || 0) + 1 }).eq("id", lead.id);
+        await fetch(`/api/follow-up-schedules/${fuItem.schedule.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "completed", completed_at: now }) });
+        const label = fuItem.schedule.scheduled_type === "day3" ? "Day-3" : "Day-7";
+        if (fuItem.schedule.scheduled_type === "day3") {
+          const day7 = new Date(); day7.setDate(day7.getDate() + 4);
+          await fetch("/api/follow-up-schedules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lead_id: lead.id, scheduled_type: "day7", scheduled_for: day7.toISOString().split("T")[0], status: "pending" }) });
+        }
+        setFollowUps((prev) => prev.filter((f) => f.schedule.id !== fuItem.schedule.id));
+        logSystemNote(lead.id, `${label} email follow-up sent via OpsHelm OS - ${dateStr}`);
+        toast({ title: "Follow-up email sent!", description: `${displayName(lead)} - ${label}` });
+      }
+      setPendingEmail(null);
+    } catch (e: any) {
+      toast({ title: "Email send failed", description: e.message, variant: "destructive" });
+    }
+    setEmailSending(false);
+  }
 
   useEffect(() => {
     const links = user?.user_metadata?.signup_links as
@@ -700,6 +802,16 @@ export default function DailyBriefing() {
                           <span className="text-xs text-muted-foreground">
                             No {label} template
                           </span>
+                        ) : campaign.platform === "email" ? (
+                          <Button
+                            size="sm"
+                            className="gap-1.5 text-xs"
+                            style={{ background: "#3ab4d4" }}
+                            onClick={() => setPendingEmail({ item, isFollowUp: true })}
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            Send Email
+                          </Button>
                         ) : copiedIds.has(copyId) ? (
                           <Button
                             size="sm"
@@ -801,6 +913,17 @@ export default function DailyBriefing() {
                           <span className="text-xs text-muted-foreground">
                             No Day 1 template
                           </span>
+                        ) : campaign.platform === "email" ? (
+                          <Button
+                            size="sm"
+                            className="gap-1.5 text-xs"
+                            style={{ background: "#3ab4d4" }}
+                            disabled={isLoading}
+                            onClick={() => setPendingEmail({ item, isFollowUp: false })}
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            Send Now
+                          </Button>
                         ) : (
                           <>
                             {isCopied ? (
@@ -1031,6 +1154,15 @@ export default function DailyBriefing() {
           </div>
         )}
       </div>
+
+      <EmailPreviewModal
+        open={!!pendingEmail}
+        onClose={() => { if (!emailSending) setPendingEmail(null); }}
+        onSend={confirmEmailSend}
+        sending={emailSending}
+        preview={pendingEmail ? buildEmailPreview(pendingEmail.item) : null}
+        missingCredentials={emailMissingCreds}
+      />
     </div>
   );
 }
