@@ -1,0 +1,210 @@
+You're absolutely right. The landing page reads like a document right now, not a product. Too many words, not enough visual impact. People scan landing pages in seconds — if it doesn't hit them fast, they're gone.
+
+Here's my honest take on what it should feel like instead:
+
+**Less explaining. More showing. Let the design do the work.**
+
+The best SaaS landing pages — Notion, Linear, Superhuman — use large bold statements, minimal supporting text, and strong visual hierarchy. You read the big text, you get it instantly, you scroll for more.
+
+Here's the upgrade prompt:
+
+---
+
+## Landing Page Redesign Prompt
+
+```
+Redesign the OpsHelm OS landing page to be 
+visually bold, scannable, and conversion-focused. 
+The current page is too text-heavy. We are not 
+removing the message — we are making it hit 
+harder with less words and more visual impact.
+
+Keep the dark colour scheme. Keep the teal 
+accent colour. Keep "Distribution is the actual 
+product" as the hero headline. Change everything 
+else about how information is presented.
+
+SECTION 1 — Hero (keep mostly as is)
+Headline: "Distribution is the actual product."
+Subheadline — reduce to one line only:
+"Find leads. Send outreach. Follow up. 
+Convert. All from one dashboard."
+Remove the longer paragraph entirely.
+Keep the two CTAs: Get Started Free + 
+See How It Works.
+Keep "Currently powering: Storvo · ZebraLink 
+Card · Savvi · BrandVerse Legacy"
+
+SECTION 2 — The Problem (reduce drastically)
+Current: long paragraph explanation.
+Replace with just:
+
+Large bold text — no paragraph:
+"Most founders send one message.
+Then forget.
+Then wonder why nothing converts."
+
+One line below in small muted text:
+"OpsHelm OS is the system that fixes that."
+
+No more text. That is the entire section.
+
+SECTION 3 — Five Distribution Layers
+Current: five cards with long descriptions.
+Replace with a large bold numbered list 
+where each item is ONE punchy line:
+
+"01  Find the right people"
+"02  Know who is worth your time"
+"03  Say the right thing, every time"
+"04  Follow up until they buy"
+"05  See exactly what is working"
+
+Each number in teal. Each line in large bold 
+white text — minimum 32px. No descriptions 
+underneath. The lines speak for themselves.
+
+Below the five lines, one small muted line:
+"Every step tracked. Every lead accountable."
+
+SECTION 4 — Channels (new visual section)
+Heading in large bold: "Every channel. One system."
+No subheading needed.
+
+Show five large pill-shaped badges in a row, 
+each with the platform name in bold:
+Instagram · TikTok · LinkedIn · Email · WhatsApp
+
+Style: teal border, dark fill, large text, 
+generous padding. They should look like 
+bold feature tags, not small labels.
+
+Below the pills, one line in muted text:
+"More channels coming. One dashboard, always."
+
+SECTION 5 — Key Features Grid (new section)
+No heading text. Just a 3x3 grid of feature 
+cards. Each card has:
+- One bold feature name (large, 20-24px)
+- One sentence max underneath (14px muted)
+- A teal left border accent
+
+The nine features:
+
+Card 1
+"Daily Briefing"
+"Know exactly who to contact today."
+
+Card 2  
+"Copy Queue"
+"Messages written. You just copy and send."
+
+Card 3
+"Follow-up Engine"
+"Day 3 and Day 7 fire automatically."
+
+Card 4
+"Lead Scoring"
+"High scorers go straight to outreach."
+
+Card 5
+"Conversation Memory"
+"Every note, every interaction, logged."
+
+Card 6
+"Referral Loop"
+"Converted leads bring more leads."
+
+Card 7
+"Team & VA Mode"
+"Assign leads. Track who did what."
+
+Card 8
+"Inbound DM Engine"
+"Catch leads from your content 24/7."
+
+Card 9
+"Revenue Tracker"
+"Your signup goal. Visible everywhere."
+
+SECTION 6 — "This is for you if" 
+Keep the heading: "This is for you if..."
+Reduce the five bullets to short punchy 
+versions — no more than 8 words each:
+
+- "You run 1 to 4 brands simultaneously"
+- "You do outreach manually with no system"
+- "Your team is 1 to 3 people"
+- "You are building in Africa"
+- "You know distribution is the hard part"
+
+No additional explanation after any bullet.
+The checkmark icons stay — they work well.
+
+SECTION 7 — Pricing
+Three cards. Minimal text.
+Each card shows:
+- Plan name in large bold
+- Price in very large bold (₦ default)
+- Three to four bullet points MAX 
+  showing the key inclusions only
+- One CTA button
+
+Do not list every single feature. 
+Pick the three most compelling per plan.
+
+Solo — Free
+"1 brand · 100 leads · Instagram & Email"
+Get Started Free
+
+Growth — ₦15,000/mo
+"3 brands · All channels · 2 team members"
+Start Growing
+
+Scale — ₦35,000/mo  
+"Unlimited everything · Full team mode · 
+Inbound engine"
+Go All In
+
+SECTION 8 — Final CTA
+Large bold centred text:
+"Control your growth engine."
+
+One line below, muted:
+"Free to start. No credit card required."
+
+One button: Get Started Free
+
+Nothing else. Clean ending.
+
+SECTION 9 — Footer
+Four columns:
+Column 1: Logo + "Built for African founders"
+Column 2: Product — Features, Pricing, Changelog
+Column 3: Company — About, Contact, Blog
+Column 4: Legal — Privacy, Terms
+
+Copyright line: "2026 OpsHelm OS"
+
+GENERAL STYLING RULES FOR THE REDESIGN:
+- Section headings minimum 36px bold
+- Body text maximum 16px
+- Muted/supporting text: use opacity 0.5 
+  on white, not a different colour
+- Maximum two sentences anywhere on the page
+  outside of feature card descriptions
+- Generous whitespace between every section — 
+  minimum 120px vertical padding per section
+- No bullet point should be longer than 
+  10 words
+- The page should be readable in 90 seconds 
+  by someone scanning at speed
+- Mobile must look as good as desktop — 
+  all grids collapse to single column on mobile
+```
+
+---
+
+The principle behind this redesign is simple. Every word that stays on the page has to earn its place. If removing it loses nothing — it goes. What's left hits harder because it has room to breathe.
+
+Want me to also write a separate prompt that builds this as a standalone HTML file you can preview and test before pushing to Replit?
