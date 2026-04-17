@@ -76,6 +76,23 @@ async function getPoolInited() {
     handoff_dismissed BOOLEAN DEFAULT FALSE
   )`).catch(() => {});
   await pool.query(`ALTER TABLE lead_notes ADD COLUMN IF NOT EXISTS note_type TEXT DEFAULT 'note'`).catch(() => {});
+  await pool.query(`CREATE TABLE IF NOT EXISTS campaign_templates (
+    id SERIAL PRIMARY KEY,
+    workspace_id TEXT,
+    name TEXT NOT NULL,
+    description TEXT,
+    target_platform TEXT NOT NULL DEFAULT 'instagram',
+    icp_definition TEXT,
+    suggested_hashtags TEXT,
+    day1_template TEXT,
+    day3_template TEXT,
+    day7_template TEXT,
+    daily_limit_suggestion INTEGER DEFAULT 50,
+    is_builtin BOOLEAN DEFAULT FALSE,
+    created_by TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    times_used INTEGER DEFAULT 0
+  )`).catch(() => {});
   return pool;
 }
 
@@ -663,6 +680,39 @@ function apiPlugin() {
           if (!lead_id) { res.statusCode = 400; res.end(JSON.stringify({ error: "lead_id required" })); return; }
           const pool = await getPoolInited();
           await pool.query("UPDATE lead_assignments SET handoff_dismissed=TRUE WHERE lead_id=$1", [lead_id]);
+          res.end(JSON.stringify({ ok: true }));
+
+        } else if (url === "/api/campaign-templates" && req.method === "GET") {
+          const workspace_id = params.get("workspace_id");
+          const pool = await getPoolInited();
+          const { rows } = await pool.query(
+            "SELECT * FROM campaign_templates WHERE workspace_id=$1 OR workspace_id IS NULL ORDER BY is_builtin DESC, times_used DESC, created_at ASC",
+            [workspace_id || ""]
+          );
+          res.end(JSON.stringify(rows));
+
+        } else if (url === "/api/campaign-templates" && req.method === "POST") {
+          const { workspace_id, name, description, target_platform, icp_definition, suggested_hashtags, day1_template, day3_template, day7_template, daily_limit_suggestion, created_by } = body;
+          if (!name || !target_platform) { res.statusCode = 400; res.end(JSON.stringify({ error: "name and target_platform required" })); return; }
+          const pool = await getPoolInited();
+          const { rows } = await pool.query(
+            `INSERT INTO campaign_templates (workspace_id, name, description, target_platform, icp_definition, suggested_hashtags, day1_template, day3_template, day7_template, daily_limit_suggestion, is_builtin, created_by)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,FALSE,$11) RETURNING *`,
+            [workspace_id || null, name, description || null, target_platform, icp_definition || null, suggested_hashtags || null, day1_template || null, day3_template || null, day7_template || null, daily_limit_suggestion || 50, created_by || null]
+          );
+          res.statusCode = 201;
+          res.end(JSON.stringify(rows[0]));
+
+        } else if (url.match(/^\/api\/campaign-templates\/\d+\/use$/) && req.method === "PATCH") {
+          const id = url.split("/")[3];
+          const pool = await getPoolInited();
+          await pool.query("UPDATE campaign_templates SET times_used=times_used+1 WHERE id=$1", [id]);
+          res.end(JSON.stringify({ ok: true }));
+
+        } else if (url.match(/^\/api\/campaign-templates\/\d+$/) && req.method === "DELETE") {
+          const id = url.split("/")[3];
+          const pool = await getPoolInited();
+          await pool.query("DELETE FROM campaign_templates WHERE id=$1 AND is_builtin=FALSE", [id]);
           res.end(JSON.stringify({ ok: true }));
 
         } else {

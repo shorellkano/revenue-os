@@ -1,0 +1,126 @@
+Add a Campaign Templates Library to OpsHelm OS. 
+This solves the blank page problem — new users should 
+be able to launch a full campaign in under 10 minutes 
+without writing anything from scratch.
+
+PART 1 — Templates Library page
+Add a new page called Templates Library accessible 
+from the sidebar. This is different from the existing 
+Templates page which manages templates per campaign.
+
+The Library is a collection of pre-built campaign 
+starter packs. Each starter pack contains:
+- Campaign name and description
+- ICP definition (who to target, what signals to 
+  look for)
+- Day-1 outreach message template
+- Day-3 follow-up template  
+- Day-7 final follow-up template
+- Suggested hashtags and search terms for discovery
+- Recommended daily send limit
+- Platform recommendation
+
+PART 2 — Pre-built starter packs to include at launch
+Build these six starter packs into the library:
+
+Pack 1 — Instagram Social Seller Acquisition
+For tools like Storvo targeting small businesses 
+selling on Instagram.
+ICP: accounts posting products, using DM to order, 
+follower range 500-50k.
+Hashtags: #instagramseller #shopfromme 
+#smallbusinessowner #dmtoorder #nigerianfashion
+
+Pack 2 — LinkedIn Professional Outreach  
+For tools like ZebraLink targeting professionals 
+and corporate contacts.
+ICP: job titles with Manager/Director/HR, company 
+size 10+, complete LinkedIn profile.
+Search terms: Operations Manager Lagos, HR Director 
+Abuja, Business Development Nigeria
+
+Pack 3 — Cold Email B2B
+For reaching corporate decision makers via email.
+ICP: company email addresses, company size 20+, 
+industry specific.
+Template style: short, formal, value-first.
+
+Pack 4 — Student & Youth Acquisition
+For tools like Savvi targeting NYSC members and 
+university students.
+ICP: .edu email domains, NYSC batch keywords, 
+university union contacts.
+Channels: WhatsApp, Email, Instagram.
+
+Pack 5 — WhatsApp Warm Outreach
+For service businesses reaching warm audiences 
+via WhatsApp.
+ICP: existing contacts, event attendees, people 
+who have engaged with content.
+Template style: conversational, short, personal.
+
+Pack 6 — TikTok Creator Outreach
+For reaching TikTok content creators and sellers.
+ICP: accounts with 1k-100k followers, posting 
+product content, using TikTok shop.
+Hashtags: #tiktokmademebuyit #tiktokshop 
+#smallbusiness #nigeriantiktok
+
+PART 3 — Use a Template flow
+When a user clicks Use This Template on any 
+starter pack:
+
+Step 1 — Show a preview of all the templates 
+and settings included in the pack.
+
+Step 2 — Ask four quick customisation questions:
+- What is your brand name?
+- What is your product or offer in one sentence?
+- What is your signup or landing page URL?
+- What is your sender name?
+
+Step 3 — Replace all placeholder tokens in every 
+template with the user's actual answers. Show them 
+a live preview of how each message will read.
+
+Step 4 — Create a new campaign pre-populated with 
+all settings, ICP definition, and all three message 
+templates already filled in and ready to approve.
+
+Step 5 — Land them on the campaign page with a 
+banner: "Your campaign is ready. Add your first 
+leads to start outreach."
+
+The entire flow from clicking Use This Template 
+to having a ready campaign should take under 
+10 minutes.
+
+PART 4 — Custom template packs
+Allow Admin users to save any existing campaign 
+as a custom template pack for reuse. This means 
+once Storvo's campaign is dialed in and converting, 
+the founder can save it as a template and launch 
+a new campaign from it instantly.
+
+Add a Save as Template button on the Campaign 
+detail page. Saved custom templates appear in 
+the Library under a My Templates tab separate 
+from the built-in packs.
+
+Create a campaign_templates table in Supabase:
+- id
+- workspace_id (null for built-in packs)
+- name
+- description
+- target_platform
+- icp_definition
+- suggested_hashtags
+- day1_template
+- day3_template  
+- day7_template
+- daily_limit_suggestion
+- is_builtin boolean
+- created_by
+- created_at
+- times_used int (increments each time someone 
+  launches from this template)

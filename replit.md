@@ -42,6 +42,7 @@ Multi-brand growth operating system for managing lead pipelines across Storvo, Z
 | `/analytics` | Analytics | KPIs, pipeline funnel, 7-day send chart, brand/campaign tables, weekly reports |
 | `/team` | Team | Invite members, manage roles, view activity feed with handoff notes (admin only) |
 | `/join` | JoinWorkspace | Public token-accept page for invite links |
+| `/template-library` | TemplateLibrary | 6 built-in starter packs + My Templates (user-saved); 5-step wizard to launch a campaign in under 10 minutes |
 
 ## Lead Scoring & Routing
 
@@ -125,6 +126,7 @@ Multi-user workspaces with role-based access control.
 - ✅ Phase 3 — Follow-up scheduler: auto-schedules Day 3 on outreach, Day 7 on Day 3 completion; Follow-ups page shows due/overdue queue with send/mark-sent per platform
 - ✅ Phase 4 — Analytics page with KPI cards, pipeline funnel bar chart, 7-day messages chart, brand/campaign breakdown tables, weekly report generator with historical snapshots
 - ✅ Phase 5 — Team & VA Mode: multi-user workspaces, 5 roles (admin/growth_manager/operator/va/observer), crypto-token email invites, role-based nav + DailyBriefing visibility, lead assignments, bulk assign in Pipeline, HandoffNoteModal, JoinWorkspace public page
+- ✅ Phase 6 — Template Library: 6 built-in starter packs (Instagram seller, LinkedIn B2B, cold email, student/youth, WhatsApp warm, TikTok creator); 5-step wizard (preview, customise, live preview, create campaign + templates, done); My Templates tab for user-saved packs; Save as Template from Campaigns page; `campaign_templates` local PG table + API routes in both servers
 
 ## Database (Supabase)
 

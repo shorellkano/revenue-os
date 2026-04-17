@@ -20,6 +20,7 @@ import {
   Settings,
   MessageSquareDot,
   Users,
+  BookOpen,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import RevenueProgressBar from "@/components/RevenueProgressBar";
@@ -30,6 +31,7 @@ const allNavItems = [
   { to: "/brands",       icon: Building2,       label: "Brands",         roles: ["admin","growth_manager"] },
   { to: "/campaigns",    icon: Megaphone,       label: "Campaigns",      roles: ["admin","growth_manager"] },
   { to: "/templates",    icon: FileText,        label: "Templates",      roles: ["admin","growth_manager"] },
+  { to: "/template-library", icon: BookOpen,   label: "Template Library", roles: ["admin","growth_manager"] },
   { to: "/leads/import", icon: Upload,          label: "Add Leads",      roles: ["admin","growth_manager"] },
   { to: "/pipeline",     icon: Kanban,          label: "Pipeline",       roles: ["admin","growth_manager","observer"] },
   { to: "/outreach",     icon: Send,            label: "Outreach",       roles: ["admin","growth_manager","operator","va"] },

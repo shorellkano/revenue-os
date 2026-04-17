@@ -89,6 +89,23 @@ async function initLocalTables() {
     )
   `);
   await pgPool.query(`ALTER TABLE lead_notes ADD COLUMN IF NOT EXISTS note_type TEXT DEFAULT 'note'`).catch(() => {});
+  await pgPool.query(`CREATE TABLE IF NOT EXISTS campaign_templates (
+    id SERIAL PRIMARY KEY,
+    workspace_id TEXT,
+    name TEXT NOT NULL,
+    description TEXT,
+    target_platform TEXT NOT NULL DEFAULT 'instagram',
+    icp_definition TEXT,
+    suggested_hashtags TEXT,
+    day1_template TEXT,
+    day3_template TEXT,
+    day7_template TEXT,
+    daily_limit_suggestion INTEGER DEFAULT 50,
+    is_builtin BOOLEAN DEFAULT FALSE,
+    created_by TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    times_used INTEGER DEFAULT 0
+  )`).catch(() => {});
   console.log("[DB] Local tables ready");
 }
 initLocalTables().catch((e) => console.error("[DB] Init error:", e.message));
@@ -1011,6 +1028,45 @@ app.patch("/api/lead-assignments/dismiss-handoff", async (req, res) => {
     const { lead_id } = req.body;
     if (!lead_id) return res.status(400).json({ error: "lead_id required" });
     await pgPool.query("UPDATE lead_assignments SET handoff_dismissed=TRUE WHERE lead_id=$1", [lead_id]);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ── Campaign Templates ────────────────────────────────────────────────────────
+app.get("/api/campaign-templates", async (req, res) => {
+  try {
+    const { workspace_id } = req.query;
+    const { rows } = await pgPool.query(
+      "SELECT * FROM campaign_templates WHERE workspace_id=$1 OR workspace_id IS NULL ORDER BY is_builtin DESC, times_used DESC, created_at ASC",
+      [workspace_id || ""]
+    );
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post("/api/campaign-templates", async (req, res) => {
+  try {
+    const { workspace_id, name, description, target_platform, icp_definition, suggested_hashtags, day1_template, day3_template, day7_template, daily_limit_suggestion, created_by } = req.body;
+    if (!name || !target_platform) return res.status(400).json({ error: "name and target_platform required" });
+    const { rows } = await pgPool.query(
+      `INSERT INTO campaign_templates (workspace_id, name, description, target_platform, icp_definition, suggested_hashtags, day1_template, day3_template, day7_template, daily_limit_suggestion, is_builtin, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,FALSE,$11) RETURNING *`,
+      [workspace_id || null, name, description || null, target_platform, icp_definition || null, suggested_hashtags || null, day1_template || null, day3_template || null, day7_template || null, daily_limit_suggestion || 50, created_by || null]
+    );
+    res.status(201).json(rows[0]);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.patch("/api/campaign-templates/:id/use", async (req, res) => {
+  try {
+    await pgPool.query("UPDATE campaign_templates SET times_used=times_used+1 WHERE id=$1", [req.params.id]);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.delete("/api/campaign-templates/:id", async (req, res) => {
+  try {
+    await pgPool.query("DELETE FROM campaign_templates WHERE id=$1 AND is_builtin=FALSE", [req.params.id]);
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

@@ -1,11 +1,17 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { useTeamRole } from "@/hooks/useTeamRole";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Megaphone, Zap } from "lucide-react";
+import { Plus, Megaphone, Zap, BookOpen, Save } from "lucide-react";
 import type { Tables, Enums } from "@/integrations/supabase/types";
 
 type Campaign = Tables<"campaigns"> & { brands?: { name: string } | null };
@@ -36,8 +42,17 @@ const statusColors: Record<Enums<"campaign_status">, string> = {
 export default function Campaigns() {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { user } = useAuth();
+  const { workspaceId, isAdmin, isGrowthManager } = useTeamRole();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [activating, setActivating] = useState<string | null>(null);
+
+  const [savingCampaign, setSavingCampaign] = useState<Campaign | null>(null);
+  const [templateName, setTemplateName] = useState("");
+  const [templateDesc, setTemplateDesc] = useState("");
+  const [savingTemplate, setSavingTemplate] = useState(false);
+
+  const canSaveTemplate = isAdmin || isGrowthManager;
 
   function fetchCampaigns() {
     supabase
@@ -48,6 +63,52 @@ export default function Campaigns() {
   }
 
   useEffect(() => { fetchCampaigns(); }, []);
+
+  function openSaveModal(c: Campaign) {
+    setSavingCampaign(c);
+    setTemplateName(c.name);
+    setTemplateDesc("");
+  }
+
+  async function handleSaveAsTemplate() {
+    if (!savingCampaign || !templateName.trim()) return;
+    setSavingTemplate(true);
+    try {
+      const { data: tpls } = await supabase
+        .from("templates")
+        .select("template_type, body")
+        .eq("campaign_id", savingCampaign.id)
+        .eq("active", true);
+
+      const day1 = tpls?.find((t) => t.template_type === "day1")?.body || "";
+      const day3 = tpls?.find((t) => t.template_type === "day3")?.body || "";
+      const day7 = tpls?.find((t) => t.template_type === "day7")?.body || "";
+
+      await fetch("/api/campaign-templates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          workspace_id: workspaceId,
+          name: templateName.trim(),
+          description: templateDesc.trim() || null,
+          target_platform: savingCampaign.platform,
+          icp_definition: savingCampaign.icp_definition || null,
+          day1_template: day1,
+          day3_template: day3,
+          day7_template: day7,
+          daily_limit_suggestion: savingCampaign.daily_limit,
+          created_by: user?.id,
+        }),
+      });
+
+      toast({ title: "Template saved", description: "Find it in Template Library under My Templates." });
+      setSavingCampaign(null);
+    } catch (err: unknown) {
+      toast({ title: "Error saving template", description: err instanceof Error ? err.message : "Unknown", variant: "destructive" });
+    } finally {
+      setSavingTemplate(false);
+    }
+  }
 
   async function handleActivate(id: string) {
     setActivating(id);
@@ -196,11 +257,55 @@ export default function Campaigns() {
                     </Button>
                   </div>
                 )}
+                {canSaveTemplate && (
+                  <div className={c.status !== "draft" ? "pt-2 border-t border-border/40 mt-1" : ""}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="w-full h-7 text-xs text-muted-foreground hover:text-foreground"
+                      onClick={() => openSaveModal(c)}
+                      data-testid={`button-save-template-${c.id}`}
+                    >
+                      <BookOpen className="w-3 h-3 mr-1" /> Save as Template
+                    </Button>
+                  </div>
+                )}
               </CardContent>
             </Card>
           ))}
         </div>
       )}
+
+      <Dialog open={!!savingCampaign} onOpenChange={(o) => { if (!o) setSavingCampaign(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <BookOpen className="w-4 h-4 text-cyan-500" />
+              Save as Template
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              This saves your campaign's ICP, daily limit, and all three message templates as a reusable starter pack.
+            </p>
+            <div className="space-y-1.5">
+              <Label>Template name</Label>
+              <Input value={templateName} onChange={(e) => setTemplateName(e.target.value)} placeholder="e.g. Storvo IG Seller Outreach v2" data-testid="input-template-name" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Description (optional)</Label>
+              <Textarea value={templateDesc} onChange={(e) => setTemplateDesc(e.target.value)} placeholder="What worked well? Who is it best for?" rows={3} className="resize-none" data-testid="input-template-desc" />
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setSavingCampaign(null)}>Cancel</Button>
+            <Button onClick={handleSaveAsTemplate} disabled={savingTemplate || !templateName.trim()} style={{ background: "#3ab4d4" }} data-testid="button-confirm-save-template">
+              <Save className="w-4 h-4 mr-2" />
+              {savingTemplate ? "Saving..." : "Save Template"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
