@@ -247,6 +247,87 @@ function apiPlugin() {
           return;
         }
 
+        // ── Lead Notes ────────────────────────────────────────────────────────
+        const leadNotesGetMatch = url.match(/^\/api\/lead-notes\/([^/]+)$/);
+        if (leadNotesGetMatch && req.method === "GET") {
+          try {
+            const pool = await getPool();
+            const { rows } = await pool.query(
+              "SELECT * FROM lead_notes WHERE lead_id=$1 ORDER BY created_at DESC",
+              [leadNotesGetMatch[1]]
+            );
+            res.end(JSON.stringify(rows));
+          } catch (err: any) { res.statusCode = 500; res.end(JSON.stringify({ error: err.message })); }
+          return;
+        }
+        if (url === "/api/lead-notes" && req.method === "POST") {
+          try {
+            const pool = await getPool();
+            const { lead_id, content, created_by, is_system_generated = false } = body;
+            const { rows } = await pool.query(
+              "INSERT INTO lead_notes (lead_id, content, created_by, is_system_generated) VALUES ($1,$2,$3,$4) RETURNING *",
+              [lead_id, content, created_by || null, is_system_generated]
+            );
+            res.statusCode = 201; res.end(JSON.stringify(rows[0]));
+          } catch (err: any) { res.statusCode = 500; res.end(JSON.stringify({ error: err.message })); }
+          return;
+        }
+        const leadNotesDeleteMatch = url.match(/^\/api\/lead-notes\/([^/]+)$/);
+        if (leadNotesDeleteMatch && req.method === "DELETE") {
+          try {
+            const pool = await getPool();
+            await pool.query("DELETE FROM lead_notes WHERE id=$1 AND is_system_generated=FALSE", [leadNotesDeleteMatch[1]]);
+            res.end(JSON.stringify({ ok: true }));
+          } catch (err: any) { res.statusCode = 500; res.end(JSON.stringify({ error: err.message })); }
+          return;
+        }
+
+        // ── Lead Reminders ────────────────────────────────────────────────────
+        if (url === "/api/lead-reminders/due" && req.method === "GET") {
+          try {
+            const pool = await getPool();
+            const today = new Date().toISOString().split("T")[0];
+            const { rows } = await pool.query(
+              "SELECT * FROM lead_reminders WHERE reminder_date <= $1 ORDER BY reminder_date ASC",
+              [today]
+            );
+            res.end(JSON.stringify(rows));
+          } catch (err: any) { res.statusCode = 500; res.end(JSON.stringify({ error: err.message })); }
+          return;
+        }
+        const leadReminderByIdMatch = url.match(/^\/api\/lead-reminders\/([^/]+)$/);
+        if (leadReminderByIdMatch && req.method === "GET") {
+          try {
+            const pool = await getPool();
+            const { rows } = await pool.query("SELECT * FROM lead_reminders WHERE lead_id=$1", [leadReminderByIdMatch[1]]);
+            res.end(JSON.stringify(rows[0] || null));
+          } catch (err: any) { res.statusCode = 500; res.end(JSON.stringify({ error: err.message })); }
+          return;
+        }
+        if (url === "/api/lead-reminders" && req.method === "POST") {
+          try {
+            const pool = await getPool();
+            const { lead_id, reminder_date, reminder_note } = body;
+            const { rows } = await pool.query(
+              `INSERT INTO lead_reminders (lead_id, reminder_date, reminder_note)
+               VALUES ($1,$2,$3)
+               ON CONFLICT (lead_id) DO UPDATE SET reminder_date=$2, reminder_note=$3, created_at=NOW()
+               RETURNING *`,
+              [lead_id, reminder_date, reminder_note || null]
+            );
+            res.statusCode = 201; res.end(JSON.stringify(rows[0]));
+          } catch (err: any) { res.statusCode = 500; res.end(JSON.stringify({ error: err.message })); }
+          return;
+        }
+        if (leadReminderByIdMatch && req.method === "DELETE") {
+          try {
+            const pool = await getPool();
+            await pool.query("DELETE FROM lead_reminders WHERE lead_id=$1", [leadReminderByIdMatch[1]]);
+            res.end(JSON.stringify({ ok: true }));
+          } catch (err: any) { res.statusCode = 500; res.end(JSON.stringify({ error: err.message })); }
+          return;
+        }
+
         // ── Email send ────────────────────────────────────────────────────────
         if (url === "/api/send-email" && req.method === "POST") {
           const apiKey = process.env.RESEND_API_KEY;

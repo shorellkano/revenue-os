@@ -11,8 +11,31 @@ const DIST = fs.existsSync(path.join(__dirname, "index.html"))
 const app = express();
 app.use(express.json());
 
-// ── Local PostgreSQL for follow_up_schedules ──────────────────────────────────
+// ── Local PostgreSQL ──────────────────────────────────────────────────────────
 const pgPool = new Pool({ connectionString: process.env.DATABASE_URL });
+
+async function initLocalTables() {
+  await pgPool.query(`
+    CREATE TABLE IF NOT EXISTS lead_notes (
+      id SERIAL PRIMARY KEY,
+      lead_id UUID NOT NULL,
+      content TEXT NOT NULL,
+      created_by TEXT,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      is_system_generated BOOLEAN DEFAULT FALSE
+    )
+  `);
+  await pgPool.query(`
+    CREATE TABLE IF NOT EXISTS lead_reminders (
+      lead_id UUID PRIMARY KEY,
+      reminder_date DATE NOT NULL,
+      reminder_note TEXT,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  console.log("[DB] Local tables ready");
+}
+initLocalTables().catch((e) => console.error("[DB] Init error:", e.message));
 
 app.get("/api/follow-up-schedules", async (req, res) => {
   try {
@@ -238,6 +261,75 @@ app.get("/api/lead-source-types", async (req, res) => {
   try {
     const { rows } = await pgPool.query("SELECT lead_id, source_type FROM lead_source_types");
     res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ── Lead Notes (local PostgreSQL) ────────────────────────────────────────────
+app.get("/api/lead-notes/:leadId", async (req, res) => {
+  try {
+    const { rows } = await pgPool.query(
+      "SELECT * FROM lead_notes WHERE lead_id=$1 ORDER BY created_at DESC",
+      [req.params.leadId]
+    );
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post("/api/lead-notes", async (req, res) => {
+  try {
+    const { lead_id, content, created_by, is_system_generated = false } = req.body;
+    const { rows } = await pgPool.query(
+      "INSERT INTO lead_notes (lead_id, content, created_by, is_system_generated) VALUES ($1,$2,$3,$4) RETURNING *",
+      [lead_id, content, created_by || null, is_system_generated]
+    );
+    res.status(201).json(rows[0]);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.delete("/api/lead-notes/:id", async (req, res) => {
+  try {
+    await pgPool.query("DELETE FROM lead_notes WHERE id=$1 AND is_system_generated=FALSE", [req.params.id]);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ── Lead Reminders (local PostgreSQL) ────────────────────────────────────────
+app.get("/api/lead-reminders/due", async (req, res) => {
+  try {
+    const today = new Date().toISOString().split("T")[0];
+    const { rows } = await pgPool.query(
+      "SELECT * FROM lead_reminders WHERE reminder_date <= $1 ORDER BY reminder_date ASC",
+      [today]
+    );
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.get("/api/lead-reminders/:leadId", async (req, res) => {
+  try {
+    const { rows } = await pgPool.query("SELECT * FROM lead_reminders WHERE lead_id=$1", [req.params.leadId]);
+    res.json(rows[0] || null);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post("/api/lead-reminders", async (req, res) => {
+  try {
+    const { lead_id, reminder_date, reminder_note } = req.body;
+    const { rows } = await pgPool.query(
+      `INSERT INTO lead_reminders (lead_id, reminder_date, reminder_note)
+       VALUES ($1,$2,$3)
+       ON CONFLICT (lead_id) DO UPDATE SET reminder_date=$2, reminder_note=$3, created_at=NOW()
+       RETURNING *`,
+      [lead_id, reminder_date, reminder_note || null]
+    );
+    res.status(201).json(rows[0]);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.delete("/api/lead-reminders/:leadId", async (req, res) => {
+  try {
+    await pgPool.query("DELETE FROM lead_reminders WHERE lead_id=$1", [req.params.leadId]);
+    res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

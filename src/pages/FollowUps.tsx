@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { logSystemNote } from "@/components/LeadNotesPanel";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -312,6 +313,9 @@ export default function FollowUps() {
   async function handleMarkSent(item: FollowUpItem) {
     setActionLoading((prev) => ({ ...prev, [item.schedule.id]: true }));
     await completeFollowUp(item);
+    const dateStr = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+    const label = item.schedule.scheduled_type === "day3" ? "Day-3" : "Day-7";
+    logSystemNote(item.lead.id, `${label} follow-up marked as sent - ${dateStr}`);
     toast({ title: "Marked as sent", description: `${item.lead.handle} follow-up logged` });
     setActionLoading((prev) => ({ ...prev, [item.schedule.id]: false }));
   }
@@ -360,10 +364,15 @@ export default function FollowUps() {
     setItems((prev) => prev.filter((i) => i.schedule.id !== item.schedule.id));
   }
 
-  function handleCopy(text: string, id: string) {
+  function handleCopy(text: string, id: string, leadId?: string, scheduleType?: string) {
     navigator.clipboard.writeText(text);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
+    if (leadId && scheduleType) {
+      const label = scheduleType === "day3" ? "Day-3" : "Day-7";
+      const dateStr = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+      logSystemNote(leadId, `${label} follow-up message copied - ${dateStr}`);
+    }
   }
 
   const today = new Date().toISOString().split("T")[0];
@@ -538,7 +547,7 @@ export default function FollowUps() {
                                       size="sm"
                                       variant="outline"
                                       className="h-8 text-xs"
-                                      onClick={() => handleCopy(message!, item.schedule.id)}
+                                      onClick={() => handleCopy(message!, item.schedule.id, item.lead.id, item.schedule.scheduled_type)}
                                       disabled={!message}
                                       data-testid={`button-copy-${item.schedule.id}`}
                                     >

@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +14,7 @@ import { Kanban, User, ChevronRight, Download, Pencil, Check, X, Trash2, Star } 
 import { toast } from "@/hooks/use-toast";
 import type { Tables, Enums } from "@/integrations/supabase/types";
 import { Constants } from "@/integrations/supabase/types";
+import LeadNotesPanel, { logSystemNote } from "@/components/LeadNotesPanel";
 
 type Lead = Tables<"leads">;
 type Campaign = Tables<"campaigns"> & { brands?: { name: string } | null };
@@ -84,6 +86,12 @@ function exportLeadsToCSV(leads: Lead[], campaignName: string) {
 }
 
 export default function Pipeline() {
+  const { user } = useAuth();
+  const userName =
+    (user?.user_metadata?.full_name as string) ||
+    user?.email?.split("@")[0] ||
+    "Operator";
+
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [selectedCampaign, setSelectedCampaign] = useState<string>("all");
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -137,6 +145,8 @@ export default function Pipeline() {
     }
     setLeads((prev) => prev.map((l) => l.id === leadId ? { ...l, ...updates } : l));
     setSelectedLead((prev) => prev?.id === leadId ? { ...prev, ...updates } : prev);
+    const dateStr = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+    logSystemNote(leadId, `Status changed to ${stageLabels[newStatus]} - ${dateStr}`);
   };
 
   async function handleDeleteLead() {
@@ -337,7 +347,7 @@ export default function Pipeline() {
 
       {/* Lead Detail Dialog */}
       <Dialog open={!!selectedLead} onOpenChange={() => { setSelectedLead(null); setEditing(false); setConfirmDeleteLead(false); }}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
           {selectedLead && (
             <>
               <DialogHeader>
@@ -516,6 +526,13 @@ export default function Pipeline() {
                     </div>
                   )}
                 </div>
+              )}
+
+              {!editing && (
+                <LeadNotesPanel
+                  leadId={selectedLead.id}
+                  userName={userName}
+                />
               )}
             </>
           )}

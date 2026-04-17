@@ -9,9 +9,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import {
   Copy, CheckCheck, Send, MessageSquare, Star, Zap,
-  AlertTriangle, ExternalLink, CalendarClock, ArrowRight,
+  AlertTriangle, ExternalLink, CalendarClock, ArrowRight, Bell,
 } from "lucide-react";
 import { Tables } from "@/integrations/supabase/types";
+import { logSystemNote } from "@/components/LeadNotesPanel";
 
 type Lead = Tables<"leads">;
 type Campaign = Tables<"campaigns">;
@@ -24,6 +25,19 @@ type FollowUpSchedule = {
   scheduled_type: string;
   scheduled_for: string;
   status: string;
+};
+
+type LeadReminder = {
+  lead_id: string;
+  reminder_date: string;
+  reminder_note: string | null;
+};
+
+type ReminderItem = {
+  reminder: LeadReminder;
+  lead: Lead;
+  campaign: Campaign | null;
+  brand: Brand | null;
 };
 
 type FollowUpItem = {
@@ -189,6 +203,7 @@ export default function DailyBriefing() {
   const [brandsData, setBrandsData] = useState<
     Array<{ brand: Brand; converted: number; target: number }>
   >([]);
+  const [reminders, setReminders] = useState<ReminderItem[]>([]);
   const [followUps, setFollowUps] = useState<FollowUpItem[]>([]);
   const [readyLeads, setReadyLeads] = useState<ReadyItem[]>([]);
   const [repliedLeads, setRepliedLeads] = useState<Lead[]>([]);
@@ -271,6 +286,29 @@ export default function DailyBriefing() {
 
     setRepliedLeads(repliedRes.data ?? []);
     setHotLeads(hotRes.data ?? []);
+
+    // --- Reminders: due today or overdue ---
+    try {
+      const remRes = await fetch("/api/lead-reminders/due");
+      const dueList: LeadReminder[] = remRes.ok ? await remRes.json() : [];
+      const remLeadIds = dueList.map((r) => r.lead_id);
+      const remLeadsMap: Record<string, Lead> = {};
+      if (remLeadIds.length > 0) {
+        const { data: remLeadsData } = await supabase.from("leads").select("*").in("id", remLeadIds);
+        (remLeadsData || []).forEach((l) => { remLeadsMap[l.id] = l; });
+      }
+      const reminderItems: ReminderItem[] = dueList
+        .filter((r) => remLeadsMap[r.lead_id])
+        .map((r) => {
+          const lead = remLeadsMap[r.lead_id];
+          const campaign = lead.campaign_id ? newCMap[lead.campaign_id] ?? null : null;
+          const brand = campaign?.brand_id ? newBMap[campaign.brand_id] ?? null : null;
+          return { reminder: r, lead, campaign, brand };
+        });
+      setReminders(reminderItems);
+    } catch {
+      setReminders([]);
+    }
 
     const schedules: FollowUpSchedule[] = (
       Array.isArray(schedulesRaw) ? schedulesRaw : []
@@ -395,7 +433,7 @@ export default function DailyBriefing() {
     setLoading(false);
   }
 
-  function handleCopy(text: string, id: string) {
+  function handleCopy(text: string, id: string, leadId?: string, action?: string) {
     navigator.clipboard.writeText(text).then(() => {
       setCopiedIds((prev) => new Set(prev).add(id));
       toast({
@@ -409,6 +447,10 @@ export default function DailyBriefing() {
           return s;
         });
       }, 5000);
+      if (leadId && action) {
+        const dateStr = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+        logSystemNote(leadId, `${action} - ${dateStr}`);
+      }
     });
   }
 
@@ -445,6 +487,8 @@ export default function DailyBriefing() {
         }),
       });
       setReadyLeads((prev) => prev.filter((r) => r.lead.id !== lead.id));
+      const dateStr = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+      logSystemNote(lead.id, `Day-1 message sent and lead moved to Outreached - ${dateStr}`);
       toast({
         title: "Marked as sent",
         description: `${displayName(lead)} moved to Outreached. Day 3 follow-up scheduled.`,
@@ -536,6 +580,55 @@ export default function DailyBriefing() {
         </div>
       )}
 
+      {/* ── Reminders due today ─────────────────────────────────────────── */}
+      {reminders.length > 0 && (
+        <div>
+          <SectionHeader
+            icon={<Bell className="w-4 h-4 text-white" />}
+            title="Reminders"
+            subtitle="You asked to be reminded about these leads today."
+            count={reminders.length}
+            accentClass="bg-amber-500"
+          />
+          <div className="space-y-2">
+            {reminders.map(({ reminder, lead, campaign, brand }) => (
+              <Card key={lead.id} className="border border-border">
+                <CardContent className="p-3 flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {campaign && <LeadHandle lead={lead} campaign={campaign} />}
+                      {brand && (
+                        <span className="text-xs text-muted-foreground">{brand.name}</span>
+                      )}
+                      {campaign && (
+                        <span className="text-xs text-muted-foreground">- {campaign.name}</span>
+                      )}
+                    </div>
+                    {reminder.reminder_note && (
+                      <p className="text-xs text-muted-foreground mt-1 italic">
+                        {reminder.reminder_note}
+                      </p>
+                    )}
+                    <p className="text-xs text-amber-600 mt-1">
+                      Due: {new Date(reminder.reminder_date + "T12:00:00").toLocaleDateString("en-GB", {
+                        weekday: "short", day: "numeric", month: "short",
+                      })}
+                    </p>
+                  </div>
+                  <Link
+                    to="/pipeline"
+                    className="shrink-0 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Open lead
+                  </Link>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ── Section 1: Follow up today ─────────────────────────────────── */}
       <div>
         <SectionHeader
@@ -620,7 +713,7 @@ export default function DailyBriefing() {
                             size="sm"
                             variant="outline"
                             className="gap-1.5 text-xs"
-                            onClick={() => handleCopy(message, copyId)}
+                            onClick={() => handleCopy(message, copyId, item.lead.id, `${label} follow-up message copied`)}
                           >
                             <Copy className="w-3.5 h-3.5" />
                             Copy {label} Message
@@ -723,7 +816,7 @@ export default function DailyBriefing() {
                                 size="sm"
                                 variant="outline"
                                 className="gap-1.5 text-xs"
-                                onClick={() => handleCopy(message, copyId)}
+                                onClick={() => handleCopy(message, copyId, item.lead.id, "Day-1 outreach message copied")}
                               >
                                 <Copy className="w-3.5 h-3.5" />
                                 Copy Message
