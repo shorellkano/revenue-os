@@ -126,6 +126,7 @@ Multi-user workspaces with role-based access control.
 - ✅ Phase 3 — Follow-up scheduler: auto-schedules Day 3 on outreach, Day 7 on Day 3 completion; Follow-ups page shows due/overdue queue with send/mark-sent per platform
 - ✅ Phase 4 — Analytics page with KPI cards, pipeline funnel bar chart, 7-day messages chart, brand/campaign breakdown tables, weekly report generator with historical snapshots
 - ✅ Phase 5 — Team & VA Mode: multi-user workspaces, 5 roles (admin/growth_manager/operator/va/observer), crypto-token email invites, role-based nav + DailyBriefing visibility, lead assignments, bulk assign in Pipeline, HandoffNoteModal, JoinWorkspace public page
+- ✅ Landing page redesign — bold, scannable, conversion-focused. 9 sections: Hero, Problem (3-line statement), 5 Distribution Layers (large numbered), Channels (pill badges), 9-feature grid, ICP bullets, Pricing (3 cards), Final CTA, 4-column footer.
 - ✅ Phase 6 — Template Library: 6 built-in starter packs (Instagram seller, LinkedIn B2B, cold email, student/youth, WhatsApp warm, TikTok creator); 5-step wizard (preview, customise, live preview, create campaign + templates, done); My Templates tab for user-saved packs; Save as Template from Campaigns page; `campaign_templates` local PG table + API routes in both servers
 
 ## Database (Supabase)
