@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import DashboardLayout from "@/components/DashboardLayout";
 import Auth from "@/pages/Auth";
 import Landing from "@/pages/Landing";
+import DailyBriefing from "@/pages/DailyBriefing";
 import Dashboard from "@/pages/Dashboard";
 import Brands from "@/pages/Brands";
 import Campaigns from "@/pages/Campaigns";
@@ -48,7 +49,8 @@ const App = () => (
           <Routes>
             <Route path="/" element={<Landing />} />
             <Route path="/auth" element={<AuthRoute />} />
-            <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+            <Route path="/dashboard" element={<ProtectedRoute><DailyBriefing /></ProtectedRoute>} />
+            <Route path="/overview" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/brands" element={<ProtectedRoute><Brands /></ProtectedRoute>} />
             <Route path="/campaigns" element={<ProtectedRoute><Campaigns /></ProtectedRoute>} />
             <Route path="/campaigns/new" element={<ProtectedRoute><CampaignNew /></ProtectedRoute>} />

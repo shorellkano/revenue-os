@@ -3,7 +3,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { NavLink, Link, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
-  LayoutDashboard,
+  Sunrise,
   Building2,
   Megaphone,
   Upload,
@@ -23,7 +23,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { to: "/dashboard",    icon: LayoutDashboard, label: "Dashboard" },
+  { to: "/dashboard",    icon: Sunrise,         label: "Daily Briefing" },
   { to: "/brands",       icon: Building2,       label: "Brands" },
   { to: "/campaigns",    icon: Megaphone,       label: "Campaigns" },
   { to: "/templates",    icon: FileText,        label: "Templates" },
