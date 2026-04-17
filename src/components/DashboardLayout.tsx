@@ -21,6 +21,7 @@ import {
   MessageSquareDot,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import RevenueProgressBar from "@/components/RevenueProgressBar";
 
 const navItems = [
   { to: "/dashboard",    icon: Sunrise,         label: "Daily Briefing" },
@@ -165,6 +166,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
               Dashboard
             </Link>
           )}
+
+          {/* Revenue progress - right side, always visible */}
+          <RevenueProgressBar />
         </header>
 
         <main className="flex-1 overflow-y-auto p-6">{children}</main>

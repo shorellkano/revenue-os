@@ -18,6 +18,14 @@ Multi-brand growth operating system for managing lead pipelines across Storvo, Z
 | `RESEND_API_KEY` | For email | Resend API key for automated email sending |
 | `RESEND_FROM_EMAIL` | Optional | From address (defaults to `onboarding@resend.dev`) |
 
+## Key Components
+
+| Component | Description |
+|---|---|
+| `DashboardLayout` | Sidebar + top nav with persistent RevenueProgressBar |
+| `RevenueProgressBar` | Real-time CONV count vs signup_target, brand switcher, milestone banners |
+| `LeadNotesPanel` | Notes timeline, reminder picker, `logSystemNote()` helper |
+
 ## Key Pages
 
 | Route | Page | Description |
