@@ -1,0 +1,28 @@
+Add WhatsApp Business as a native outreach channel in OpsHelm OS.
+
+PART 1 — Settings Configuration
+Add a WhatsApp section to the Settings page with these fields:
+- WhatsApp Business phone number
+- WhatsApp Business API access token (from Meta Business Manager)
+- Daily send limit (default: 80 messages per day)
+- A Test Connection button that sends a test message to a number the operator enters to confirm the API is working
+
+Store credentials encrypted in Supabase. Never display the token in plaintext after initial save.
+
+PART 2 — Channel option on Leads and Campaigns
+When creating a campaign or adding a lead, WhatsApp must now appear as a channel option alongside Instagram, TikTok, LinkedIn, and Email. 
+
+For WhatsApp leads the contact identifier field label changes to "WhatsApp number" and validates for international format (e.g. +2348012345678).
+
+PART 3 — WhatsApp message templates
+On the Templates page, add WhatsApp as a platform option when creating a template. WhatsApp templates support the same personalization tokens as other channels: {{first_name}}, {{product_signal}}, {{brand_name}}, {{signup_link}}, {{sender_name}}.
+
+Add one important constraint: show a character counter. WhatsApp messages work best under 300 characters for the first message. Show a green/amber/red indicator as the operator types.
+
+PART 4 — Daily Briefing integration
+WhatsApp leads must appear in the Daily Briefing alongside Instagram and other channels. Each WhatsApp lead card shows their number, their personalised message ready to copy, and a Mark as Sent button. The operator copies the message, opens WhatsApp, pastes and sends manually — same workflow as Instagram DMs.
+
+PART 5 — Future automation note
+Add a visible notice on the WhatsApp settings page: "For automated sending via WhatsApp Business API, your message templates must be pre-approved by Meta. Manual copy-paste sending works immediately with no approval needed." This sets expectation correctly.
+
+Add a whatsapp_number column to the leads table in Supabase. Add whatsapp to the platform enum alongside instagram, tiktok, linkedin, email.

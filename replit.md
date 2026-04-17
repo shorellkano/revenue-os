@@ -47,6 +47,16 @@ Multi-brand growth operating system for managing lead pipelines across Storvo, Z
 - Score 3–4 → `HREV` (human review queue)
 - Score < 3 → `DISC` (discarded)
 
+## WhatsApp Business Integration
+
+Credentials stored in `user_metadata`: `wa_phone_id`, `wa_token`, `wa_daily_limit`.
+- Settings page has a WhatsApp Business card with: Phone Number ID, masked API token (eye toggle), daily limit, save button, and test-connection flow (sends real WA message via Meta Graph API).
+- `/api/whatsapp-test` route in both `vite.config.ts` (dev) and `server.cjs` (prod) forwards to `https://graph.facebook.com/v18.0/{phone_id}/messages`.
+- Templates page shows a live character counter (green <= 150, amber 151-300, red > 300) with WhatsApp guidance note.
+- LeadImport Quick Add dynamically labels the handle field "WhatsApp Number" with `+E.164` validation when a WA campaign is selected.
+- `platformUrl()` in DailyBriefing and Outreach now maps `whatsapp` to `https://wa.me/{digits}`.
+- `whatsapp` platform type is in the Supabase enum; WA leads use the existing `handle` column for the phone number.
+
 ## Phase Status
 
 - ✅ Phase 0 — Auth, brands, campaigns, CSV import, duplicate detection

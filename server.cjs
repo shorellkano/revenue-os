@@ -333,6 +333,42 @@ app.delete("/api/lead-reminders/:leadId", async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// ── POST /api/whatsapp-test ───────────────────────────────────────────────────
+app.post("/api/whatsapp-test", async (req, res) => {
+  try {
+    const { phone_id, token, to } = req.body;
+    if (!phone_id || !token || !to) {
+      return res.status(400).json({ error: "phone_id, token, and to are required" });
+    }
+    const waRes = await fetch(
+      `https://graph.facebook.com/v18.0/${encodeURIComponent(phone_id)}/messages`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          to,
+          type: "text",
+          text: {
+            body: "Test message from OpsHelm OS - your WhatsApp Business connection is working.",
+          },
+        }),
+      }
+    );
+    const waData = await waRes.json();
+    if (!waRes.ok) {
+      const msg = waData?.error?.message || `WhatsApp API error ${waRes.status}`;
+      return res.status(400).json({ error: msg });
+    }
+    res.json({ ok: true, message_id: waData?.messages?.[0]?.id });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ── POST /api/send-email  (single send) ──────────────────────────────────────
 app.post("/api/send-email", async (req, res) => {
   if (!process.env.RESEND_API_KEY)

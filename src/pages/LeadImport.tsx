@@ -368,22 +368,38 @@ export default function LeadImport() {
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Handle <span className="text-destructive">*</span></Label>
-              <Input
-                placeholder="@username, or paste a profile URL"
-                value={qaHandle}
-                onChange={(e) => setQaHandle(e.target.value)}
-                onBlur={(e) => {
-                  const cleaned = extractHandle(e.target.value);
-                  if (cleaned !== e.target.value.replace(/^@/, "")) setQaHandle(cleaned);
-                }}
-                onKeyDown={(e) => e.key === "Enter" && handleQuickAdd()}
-                data-testid="input-qa-handle"
-                className={qaDuplicate ? "border-amber-400 focus-visible:ring-amber-400" : ""}
-              />
-              {qaHandle && extractHandle(qaHandle) !== qaHandle.trim().replace(/^@/, "") && (
-                <p className="text-xs text-muted-foreground">Will be saved as: <span className="font-medium text-foreground">@{extractHandle(qaHandle)}</span></p>
-              )}
+              {(() => {
+                const qaCamp = campaigns.find((c) => c.id === qaCampaign);
+                const isWA = qaCamp?.platform === "whatsapp";
+                const waNumValid = isWA && qaHandle ? /^\+?\d{7,15}$/.test(qaHandle.trim()) : true;
+                return (
+                  <>
+                    <Label>
+                      {isWA ? <>WhatsApp Number <span className="text-destructive">*</span></> : <>Handle <span className="text-destructive">*</span></>}
+                    </Label>
+                    <Input
+                      placeholder={isWA ? "+2348012345678 (international format)" : "@username, or paste a profile URL"}
+                      value={qaHandle}
+                      onChange={(e) => setQaHandle(e.target.value)}
+                      onBlur={(e) => {
+                        if (!isWA) {
+                          const cleaned = extractHandle(e.target.value);
+                          if (cleaned !== e.target.value.replace(/^@/, "")) setQaHandle(cleaned);
+                        }
+                      }}
+                      onKeyDown={(e) => e.key === "Enter" && handleQuickAdd()}
+                      data-testid="input-qa-handle"
+                      className={qaDuplicate ? "border-amber-400 focus-visible:ring-amber-400" : !waNumValid && qaHandle ? "border-red-400 focus-visible:ring-red-400" : ""}
+                    />
+                    {isWA && qaHandle && !waNumValid && (
+                      <p className="text-xs text-red-500">Enter a valid international number, e.g. +2348012345678</p>
+                    )}
+                    {!isWA && qaHandle && extractHandle(qaHandle) !== qaHandle.trim().replace(/^@/, "") && (
+                      <p className="text-xs text-muted-foreground">Will be saved as: <span className="font-medium text-foreground">@{extractHandle(qaHandle)}</span></p>
+                    )}
+                  </>
+                );
+              })()}
               {qaDuplicate && (
                 <p className="text-xs text-amber-600 font-medium flex items-center gap-1">
                   Already in pipeline: {qaDuplicate}

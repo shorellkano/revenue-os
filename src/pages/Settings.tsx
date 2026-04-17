@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { User, Link2, Save, CheckCircle2, Bell, BellOff, Send } from "lucide-react";
+import { User, Link2, Save, CheckCircle2, Bell, Send, MessageSquare, Eye, EyeOff, Info, AlertTriangle } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Tables } from "@/integrations/supabase/types";
@@ -50,6 +50,17 @@ export default function Settings() {
   const [notifySaved, setNotifySaved] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
 
+  // WhatsApp Business settings
+  const [waPhoneId, setWaPhoneId] = useState("");
+  const [waToken, setWaToken] = useState("");
+  const [waTokenSaved, setWaTokenSaved] = useState(false);
+  const [showWaToken, setShowWaToken] = useState(false);
+  const [waDailyLimit, setWaDailyLimit] = useState("80");
+  const [waSaving, setWaSaving] = useState(false);
+  const [waSaved, setWaSaved] = useState(false);
+  const [waTestTo, setWaTestTo] = useState("");
+  const [waTesting, setWaTesting] = useState(false);
+
   useEffect(() => {
     fetch("/api/app-settings").then((r) => r.json()).then((map: Record<string, string>) => {
       if (map.notify_email) setNotifyEmail(map.notify_email);
@@ -59,6 +70,15 @@ export default function Settings() {
 
     const name = (user?.user_metadata?.full_name as string) || "";
     setSenderName(name);
+
+    // Load WhatsApp credentials from user_metadata
+    const meta = user?.user_metadata as Record<string, unknown> | undefined;
+    if (meta?.wa_phone_id) setWaPhoneId(meta.wa_phone_id as string);
+    if (meta?.wa_daily_limit) setWaDailyLimit(String(meta.wa_daily_limit));
+    if (meta?.wa_token) {
+      setWaToken(meta.wa_token as string);
+      setWaTokenSaved(true);
+    }
 
     supabase.from("brands").select("*").order("name").then(({ data }) => {
       if (data) {
@@ -145,6 +165,63 @@ export default function Settings() {
       toast({ title: "Could not send test", description: e.message, variant: "destructive" });
     }
     setSendingTest(false);
+  }
+
+  async function saveWhatsAppSettings() {
+    if (!waPhoneId.trim()) {
+      toast({ title: "Enter your Phone Number ID first", variant: "destructive" });
+      return;
+    }
+    if (!waToken.trim()) {
+      toast({ title: "Enter your API access token first", variant: "destructive" });
+      return;
+    }
+    setWaSaving(true);
+    const { error } = await supabase.auth.updateUser({
+      data: {
+        wa_phone_id: waPhoneId.trim(),
+        wa_token: waToken.trim(),
+        wa_daily_limit: parseInt(waDailyLimit) || 80,
+      },
+    });
+    setWaSaving(false);
+    if (error) {
+      toast({ title: "Could not save WhatsApp settings", description: error.message, variant: "destructive" });
+    } else {
+      setWaTokenSaved(true);
+      setWaSaved(true);
+      setTimeout(() => setWaSaved(false), 3000);
+      toast({ title: "WhatsApp settings saved" });
+    }
+  }
+
+  async function testWhatsAppConnection() {
+    if (!waPhoneId.trim() || !waToken.trim()) {
+      toast({ title: "Save your WhatsApp settings first", variant: "destructive" });
+      return;
+    }
+    if (!waTestTo.trim()) {
+      toast({ title: "Enter a test recipient number", variant: "destructive" });
+      return;
+    }
+    setWaTesting(true);
+    try {
+      const res = await fetch("/api/whatsapp-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phone_id: waPhoneId.trim(),
+          token: waToken.trim(),
+          to: waTestTo.trim().replace(/\s/g, "").replace(/^\+/, ""),
+        }),
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      toast({ title: "Test message sent!", description: `Check WhatsApp on ${waTestTo}` });
+    } catch (e: any) {
+      toast({ title: "Test failed", description: e.message, variant: "destructive" });
+    }
+    setWaTesting(false);
   }
 
   async function saveLinks() {
@@ -351,6 +428,125 @@ export default function Settings() {
               <p>A plain-text list of every lead due for a Day 3 or Day 7 follow-up that day, with their handle and full name. One direct link back to your Follow-ups page so you can act immediately.</p>
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      {/* WhatsApp Business */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-2">
+            <MessageSquare className="h-4 w-4 text-green-600" />
+            <CardTitle className="text-base">WhatsApp Business</CardTitle>
+          </div>
+          <CardDescription>
+            Connect your Meta WhatsApp Business account to track and manage WhatsApp leads in OpsHelm OS.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+
+          {/* Automation notice */}
+          <div className="flex gap-2.5 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30 px-4 py-3">
+            <Info className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+            <p className="text-xs text-amber-700 dark:text-amber-400 leading-relaxed">
+              <strong>For automated sending via WhatsApp Business API,</strong> your message templates must be pre-approved by Meta. Manual copy-paste sending works immediately with no approval needed.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="wa-phone-id">WhatsApp Phone Number ID</Label>
+            <Input
+              id="wa-phone-id"
+              placeholder="e.g. 123456789012345"
+              value={waPhoneId}
+              onChange={(e) => setWaPhoneId(e.target.value)}
+              data-testid="input-wa-phone-id"
+            />
+            <p className="text-xs text-muted-foreground">
+              Found in Meta Business Manager under WhatsApp Business Account settings.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="wa-token">API Access Token</Label>
+            <div className="relative">
+              <Input
+                id="wa-token"
+                type={showWaToken ? "text" : "password"}
+                placeholder={waTokenSaved ? "Token saved (click eye to reveal)" : "Paste your access token from Meta Business Manager"}
+                value={waToken}
+                onChange={(e) => { setWaToken(e.target.value); setWaTokenSaved(false); }}
+                className="pr-10"
+                data-testid="input-wa-token"
+              />
+              <button
+                type="button"
+                onClick={() => setShowWaToken((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                tabIndex={-1}
+              >
+                {showWaToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            {waTokenSaved && !showWaToken && (
+              <p className="text-xs text-green-600 flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3" /> Token saved securely. Click the eye icon to reveal.
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="wa-daily-limit">Daily Send Limit</Label>
+            <Input
+              id="wa-daily-limit"
+              type="number"
+              min="1"
+              max="1000"
+              value={waDailyLimit}
+              onChange={(e) => setWaDailyLimit(e.target.value)}
+              className="w-32"
+              data-testid="input-wa-daily-limit"
+            />
+            <p className="text-xs text-muted-foreground">
+              OpsHelm will not show more than this many WhatsApp leads in the Ready to Outreach section per day.
+            </p>
+          </div>
+
+          <Button
+            className="w-full"
+            onClick={saveWhatsAppSettings}
+            disabled={waSaving}
+            data-testid="button-save-wa"
+          >
+            {waSaved ? (
+              <><CheckCircle2 className="w-4 h-4 mr-2 text-green-400" /> Saved</>
+            ) : waSaving ? "Saving..." : (
+              <><Save className="w-4 h-4 mr-2" /> Save WhatsApp Settings</>
+            )}
+          </Button>
+
+          <div className="border-t pt-4 space-y-3">
+            <p className="text-xs font-semibold text-foreground">Test Connection</p>
+            <p className="text-xs text-muted-foreground">
+              Send a test message to confirm your credentials work. The recipient must have your WhatsApp number saved.
+            </p>
+            <div className="flex gap-2">
+              <Input
+                placeholder="+2348012345678"
+                value={waTestTo}
+                onChange={(e) => setWaTestTo(e.target.value)}
+                className="flex-1"
+                data-testid="input-wa-test-to"
+              />
+              <Button
+                variant="outline"
+                onClick={testWhatsAppConnection}
+                disabled={waTesting || !waTestTo}
+                data-testid="button-wa-test"
+              >
+                {waTesting ? "Sending..." : <><Send className="w-4 h-4 mr-1.5" /> Test</>}
+              </Button>
+            </div>
+          </div>
         </CardContent>
       </Card>
 

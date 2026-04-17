@@ -100,11 +100,13 @@ function resolveTokens(
 
 function platformUrl(platform: string, handle: string): string | null {
   const h = handle.replace(/^@/, "");
+  const waNum = h.replace(/\D/g, "");
   const map: Record<string, string> = {
     instagram: `https://www.instagram.com/${h}/`,
     tiktok: `https://www.tiktok.com/@${h}`,
     linkedin: `https://www.linkedin.com/in/${h}`,
     twitter: `https://twitter.com/${h}`,
+    whatsapp: `https://wa.me/${waNum}`,
   };
   return map[platform] ?? null;
 }

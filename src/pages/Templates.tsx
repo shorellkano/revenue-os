@@ -247,6 +247,7 @@ export default function Templates() {
 
   const campaign = campaigns.find((c) => c.id === selectedCampaign);
   const isEmailCampaign = campaign?.platform === "email";
+  const isWhatsAppCampaign = campaign?.platform === "whatsapp";
   const grouped: Record<string, Template[]> = { day1: [], day3: [], day7: [] };
   templates.forEach((t) => {
     if (grouped[t.template_type]) grouped[t.template_type].push(t);
@@ -465,6 +466,27 @@ export default function Templates() {
                   className="min-h-[140px] font-mono text-sm"
                   data-testid="textarea-body"
                 />
+                {/* Character counter - always shown, WhatsApp thresholds highlighted */}
+                <div className="flex items-center justify-between mt-1">
+                  <span
+                    className={`text-xs font-mono font-medium ${
+                      form.body.length > 300
+                        ? "text-red-500"
+                        : form.body.length > 150
+                        ? "text-amber-500"
+                        : "text-green-600"
+                    }`}
+                    data-testid="text-char-count"
+                  >
+                    {form.body.length} chars
+                    {form.body.length > 300 ? " - over limit" : form.body.length > 150 ? " - getting long" : " - great"}
+                  </span>
+                  {isWhatsAppCampaign && (
+                    <span className="text-xs text-muted-foreground">
+                      WhatsApp: keep under 300 chars for best delivery
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="space-y-1.5">

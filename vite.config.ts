@@ -328,6 +328,41 @@ function apiPlugin() {
           return;
         }
 
+        // ── WhatsApp test message ────────────────────────────────────────────
+        if (url === "/api/whatsapp-test" && req.method === "POST") {
+          try {
+            const { phone_id, token, to } = body;
+            if (!phone_id || !token || !to) throw new Error("phone_id, token, and to are required");
+            const waRes = await fetch(
+              `https://graph.facebook.com/v18.0/${encodeURIComponent(phone_id)}/messages`,
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({
+                  messaging_product: "whatsapp",
+                  to,
+                  type: "text",
+                  text: {
+                    body: "Test message from OpsHelm OS - your WhatsApp Business connection is working.",
+                  },
+                }),
+              }
+            );
+            const waData = await waRes.json() as any;
+            if (!waRes.ok) {
+              const msg = waData?.error?.message || `WhatsApp API error ${waRes.status}`;
+              throw new Error(msg);
+            }
+            res.end(JSON.stringify({ ok: true, message_id: waData?.messages?.[0]?.id }));
+          } catch (err: any) {
+            res.statusCode = 400; res.end(JSON.stringify({ error: err.message }));
+          }
+          return;
+        }
+
         // ── Email send ────────────────────────────────────────────────────────
         if (url === "/api/send-email" && req.method === "POST") {
           const apiKey = process.env.RESEND_API_KEY;
