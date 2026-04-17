@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { ArrowRight, CheckCircle, Crosshair } from "lucide-react";
+import { ArrowRight, CheckCircle, Crosshair, Loader2 } from "lucide-react";
 
 const cyclingPhrases = ["Multi-brand", "Multi-platform", "Human-in-the-loop"];
 
@@ -37,35 +37,97 @@ const icpPoints = [
   "You know distribution is the hard part",
 ];
 
-const plans = [
+type Plan = {
+  name: string;
+  price: string;
+  sub: string;
+  amountKobo: number | null;
+  bullets: string[];
+  cta: string;
+  highlight: boolean;
+};
+
+const plans: Plan[] = [
   {
     name: "Solo",
     price: "Free",
     sub: "",
+    amountKobo: null,
     bullets: ["1 brand · 100 leads", "Instagram and Email", "Dashboard and pipeline"],
     cta: "Get Started Free",
-    href: "/auth",
     highlight: false,
   },
   {
     name: "Growth",
     price: "₦15,000",
     sub: "/mo",
+    amountKobo: 1500000,
     bullets: ["3 brands · All channels", "2 team members", "Follow-up engine + analytics"],
     cta: "Start Growing",
-    href: "/auth",
     highlight: true,
   },
   {
     name: "Scale",
     price: "₦35,000",
     sub: "/mo",
+    amountKobo: 3500000,
     bullets: ["Unlimited brands and leads", "Full team mode", "Inbound DM engine"],
     cta: "Go All In",
-    href: "/auth",
     highlight: false,
   },
 ];
+
+function PlanButton({ plan }: { plan: Plan }) {
+  const [loading, setLoading] = useState(false);
+
+  async function handlePay() {
+    if (!plan.amountKobo) {
+      window.location.href = "/auth";
+      return;
+    }
+    const email = window.prompt("Enter your email to continue:");
+    if (!email || !email.includes("@")) return;
+    setLoading(true);
+    try {
+      const res = await fetch("/api/paystack/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          plan: plan.name,
+          amount_kobo: plan.amountKobo,
+          callback_url: `${window.location.origin}/payment-success`,
+        }),
+      });
+      const data = await res.json();
+      if (data.authorization_url) {
+        window.location.href = data.authorization_url;
+      } else {
+        alert(data.error || "Something went wrong. Please try again.");
+      }
+    } catch {
+      alert("Payment could not be initiated. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <button
+      onClick={handlePay}
+      disabled={loading}
+      className="inline-flex items-center justify-center gap-2 font-semibold py-3 rounded-lg transition-colors text-sm w-full"
+      style={
+        plan.highlight
+          ? { background: "#3ab4d4", color: "#fff" }
+          : { border: "1px solid rgba(255,255,255,0.2)", color: "rgba(255,255,255,0.8)", background: "transparent" }
+      }
+      data-testid={`button-pay-${plan.name.toLowerCase()}`}
+    >
+      {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : plan.cta}
+    </button>
+  );
+}
 
 export default function Landing() {
   const { user, loading } = useAuth();
@@ -106,18 +168,21 @@ export default function Landing() {
             <p className="text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.4)" }}>control your growth engine.</p>
           </div>
         </div>
-        <Link
-          to="/auth"
-          className="text-sm font-semibold px-5 py-2.5 rounded-lg transition-colors"
-          style={{ background: "#3ab4d4", color: "#fff" }}
-          data-testid="link-nav-signin"
-        >
-          Sign In
-        </Link>
+        <div className="flex items-center gap-3">
+          <a href="#pricing" className="hidden sm:block text-sm font-medium" style={{ color: "rgba(255,255,255,0.6)" }}>Pricing</a>
+          <Link
+            to="/auth"
+            className="text-sm font-semibold px-5 py-2.5 rounded-lg transition-colors"
+            style={{ background: "#3ab4d4", color: "#fff" }}
+            data-testid="link-nav-signin"
+          >
+            Sign In
+          </Link>
+        </div>
       </header>
 
       {/* SECTION 1 — Hero */}
-      <section className="max-w-4xl mx-auto px-6 text-center" style={{ paddingTop: "120px", paddingBottom: "120px" }}>
+      <section id="hero" className="max-w-4xl mx-auto px-6 text-center" style={{ paddingTop: "120px", paddingBottom: "120px" }}>
         <div className="h-8 flex items-center justify-center mb-8">
           <span
             className="text-sm font-bold tracking-widest uppercase transition-all duration-300"
@@ -267,9 +332,16 @@ export default function Landing() {
 
       {/* SECTION 5 — Features Grid */}
       <section
+        id="features"
         className="max-w-5xl mx-auto px-6"
         style={{ paddingTop: "120px", paddingBottom: "120px" }}
       >
+        <h2
+          className="font-bold text-center mb-14"
+          style={{ fontSize: "clamp(2rem, 4vw, 2.75rem)" }}
+        >
+          Built to run your entire growth operation.
+        </h2>
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {features.map((f) => (
             <div
@@ -281,10 +353,7 @@ export default function Landing() {
                 borderLeft: "3px solid #3ab4d4",
               }}
             >
-              <p
-                className="font-bold mb-2"
-                style={{ fontSize: "1.25rem" }}
-              >
+              <p className="font-bold mb-2" style={{ fontSize: "1.25rem" }}>
                 {f.name}
               </p>
               <p style={{ fontSize: "0.875rem", color: "rgba(255,255,255,0.5)" }}>
@@ -330,15 +399,19 @@ export default function Landing() {
 
       {/* SECTION 7 — Pricing */}
       <section
+        id="pricing"
         className="max-w-5xl mx-auto px-6"
         style={{ paddingTop: "120px", paddingBottom: "120px" }}
       >
         <h2
-          className="font-bold text-center mb-14"
+          className="font-bold text-center mb-4"
           style={{ fontSize: "clamp(2rem, 4vw, 2.75rem)" }}
         >
           Simple pricing.
         </h2>
+        <p className="text-center mb-14 text-sm" style={{ color: "rgba(255,255,255,0.4)" }}>
+          All prices in Naira. Cancel anytime.
+        </p>
         <div className="grid gap-6 sm:grid-cols-3">
           {plans.map((plan) => (
             <div
@@ -351,24 +424,15 @@ export default function Landing() {
                   : "1px solid rgba(255,255,255,0.08)",
               }}
             >
-              <p
-                className="font-black mb-1"
-                style={{ fontSize: "1.375rem" }}
-              >
+              <p className="font-black mb-1" style={{ fontSize: "1.375rem" }}>
                 {plan.name}
               </p>
               <div className="flex items-end gap-1 mb-6">
-                <span
-                  className="font-black leading-none"
-                  style={{ fontSize: "2.75rem" }}
-                >
+                <span className="font-black leading-none" style={{ fontSize: "2.75rem" }}>
                   {plan.price}
                 </span>
                 {plan.sub && (
-                  <span
-                    className="mb-1"
-                    style={{ color: "rgba(255,255,255,0.4)", fontSize: "0.9375rem" }}
-                  >
+                  <span className="mb-1" style={{ color: "rgba(255,255,255,0.4)", fontSize: "0.9375rem" }}>
                     {plan.sub}
                   </span>
                 )}
@@ -376,28 +440,12 @@ export default function Landing() {
               <ul className="space-y-2.5 flex-1 mb-8">
                 {plan.bullets.map((b) => (
                   <li key={b} className="flex items-start gap-2.5">
-                    <CheckCircle
-                      className="w-4 h-4 shrink-0 mt-0.5"
-                      style={{ color: "#3ab4d4" }}
-                    />
-                    <span style={{ fontSize: "0.9375rem", color: "rgba(255,255,255,0.7)" }}>
-                      {b}
-                    </span>
+                    <CheckCircle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: "#3ab4d4" }} />
+                    <span style={{ fontSize: "0.9375rem", color: "rgba(255,255,255,0.7)" }}>{b}</span>
                   </li>
                 ))}
               </ul>
-              <Link
-                to={plan.href}
-                className="inline-flex items-center justify-center font-semibold py-3 rounded-lg transition-colors text-sm"
-                style={
-                  plan.highlight
-                    ? { background: "#3ab4d4", color: "#fff" }
-                    : { border: "1px solid rgba(255,255,255,0.2)", color: "rgba(255,255,255,0.8)" }
-                }
-                data-testid={`link-pricing-${plan.name.toLowerCase()}`}
-              >
-                {plan.cta}
-              </Link>
+              <PlanButton plan={plan} />
             </div>
           ))}
         </div>
@@ -458,70 +506,68 @@ export default function Landing() {
 
           {/* Col 2 — Product */}
           <div>
-            <p
-              className="font-semibold mb-4 text-sm"
-              style={{ color: "rgba(255,255,255,0.5)" }}
-            >
+            <p className="font-semibold mb-4 text-sm" style={{ color: "rgba(255,255,255,0.5)" }}>
               Product
             </p>
             <ul className="space-y-2.5">
-              {["Features", "Pricing", "Changelog"].map((item) => (
-                <li key={item}>
-                  <a
-                    href="#"
-                    className="text-sm transition-colors"
-                    style={{ color: "rgba(255,255,255,0.55)" }}
-                  >
-                    {item}
-                  </a>
-                </li>
-              ))}
+              <li>
+                <a href="#features" className="text-sm transition-opacity hover:opacity-80" style={{ color: "rgba(255,255,255,0.55)" }}>
+                  Features
+                </a>
+              </li>
+              <li>
+                <a href="#pricing" className="text-sm transition-opacity hover:opacity-80" style={{ color: "rgba(255,255,255,0.55)" }}>
+                  Pricing
+                </a>
+              </li>
+              <li>
+                <a href="#how-it-works" className="text-sm transition-opacity hover:opacity-80" style={{ color: "rgba(255,255,255,0.55)" }}>
+                  How It Works
+                </a>
+              </li>
             </ul>
           </div>
 
-          {/* Col 3 — Company */}
+          {/* Col 3 — Company / Contact */}
           <div>
-            <p
-              className="font-semibold mb-4 text-sm"
-              style={{ color: "rgba(255,255,255,0.5)" }}
-            >
+            <p className="font-semibold mb-4 text-sm" style={{ color: "rgba(255,255,255,0.5)" }}>
               Company
             </p>
             <ul className="space-y-2.5">
-              {["About", "Contact", "Blog"].map((item) => (
-                <li key={item}>
-                  <a
-                    href="#"
-                    className="text-sm transition-colors"
-                    style={{ color: "rgba(255,255,255,0.55)" }}
-                  >
-                    {item}
-                  </a>
-                </li>
-              ))}
+              <li>
+                <Link to="/contact" className="text-sm transition-opacity hover:opacity-80" style={{ color: "rgba(255,255,255,0.55)" }}>
+                  Contact
+                </Link>
+              </li>
+              <li>
+                <a href="tel:+2347071042782" className="text-sm transition-opacity hover:opacity-80" style={{ color: "rgba(255,255,255,0.55)" }}>
+                  +234 707 104 2782
+                </a>
+              </li>
+              <li>
+                <a href="mailto:hello@opshelmos.com" className="text-sm transition-opacity hover:opacity-80" style={{ color: "rgba(255,255,255,0.55)" }}>
+                  hello@opshelmos.com
+                </a>
+              </li>
             </ul>
           </div>
 
           {/* Col 4 — Legal */}
           <div>
-            <p
-              className="font-semibold mb-4 text-sm"
-              style={{ color: "rgba(255,255,255,0.5)" }}
-            >
+            <p className="font-semibold mb-4 text-sm" style={{ color: "rgba(255,255,255,0.5)" }}>
               Legal
             </p>
             <ul className="space-y-2.5">
-              {["Privacy", "Terms"].map((item) => (
-                <li key={item}>
-                  <a
-                    href="#"
-                    className="text-sm transition-colors"
-                    style={{ color: "rgba(255,255,255,0.55)" }}
-                  >
-                    {item}
-                  </a>
-                </li>
-              ))}
+              <li>
+                <Link to="/privacy" className="text-sm transition-opacity hover:opacity-80" style={{ color: "rgba(255,255,255,0.55)" }}>
+                  Privacy Policy
+                </Link>
+              </li>
+              <li>
+                <Link to="/terms" className="text-sm transition-opacity hover:opacity-80" style={{ color: "rgba(255,255,255,0.55)" }}>
+                  Terms of Service
+                </Link>
+              </li>
             </ul>
           </div>
         </div>

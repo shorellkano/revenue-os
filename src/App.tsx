@@ -24,6 +24,10 @@ import InboundDMSetup from "@/pages/InboundDMSetup";
 import Team from "@/pages/Team";
 import JoinWorkspace from "@/pages/JoinWorkspace";
 import TemplateLibrary from "@/pages/TemplateLibrary";
+import Privacy from "@/pages/Privacy";
+import Terms from "@/pages/Terms";
+import Contact from "@/pages/Contact";
+import PaymentSuccess from "@/pages/PaymentSuccess";
 import NotFound from "@/pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -69,6 +73,10 @@ const App = () => (
             <Route path="/team" element={<ProtectedRoute><Team /></ProtectedRoute>} />
             <Route path="/template-library" element={<ProtectedRoute><TemplateLibrary /></ProtectedRoute>} />
             <Route path="/join" element={<JoinWorkspace />} />
+            <Route path="/privacy" element={<Privacy />} />
+            <Route path="/terms" element={<Terms />} />
+            <Route path="/contact" element={<Contact />} />
+            <Route path="/payment-success" element={<PaymentSuccess />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

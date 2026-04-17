@@ -1071,6 +1071,47 @@ app.delete("/api/campaign-templates/:id", async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// ── Paystack Payment Routes ───────────────────────────────────────────────────
+const PAYSTACK_SECRET = process.env.PAYSTACK_SECRET_KEY || "";
+
+// Initialize a Paystack transaction (returns authorization_url)
+app.post("/api/paystack/initialize", async (req, res) => {
+  try {
+    const { email, plan, amount_kobo, callback_url } = req.body;
+    if (!email || !amount_kobo) return res.status(400).json({ error: "email and amount_kobo required" });
+
+    const response = await fetch("https://api.paystack.co/transaction/initialize", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${PAYSTACK_SECRET}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        email,
+        amount: amount_kobo,
+        currency: "NGN",
+        callback_url: callback_url || `${req.headers.origin || ""}/payment-success`,
+        metadata: { plan, custom_fields: [{ display_name: "Plan", variable_name: "plan", value: plan }] },
+      }),
+    });
+    const data = await response.json();
+    if (!data.status) return res.status(400).json({ error: data.message || "Paystack initialization failed" });
+    res.json({ authorization_url: data.data.authorization_url, reference: data.data.reference });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// Verify a Paystack transaction by reference
+app.get("/api/paystack/verify/:reference", async (req, res) => {
+  try {
+    const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(req.params.reference)}`, {
+      headers: { Authorization: `Bearer ${PAYSTACK_SECRET}` },
+    });
+    const data = await response.json();
+    if (!data.status) return res.status(400).json({ error: data.message });
+    res.json({ status: data.data.status, amount: data.data.amount, email: data.data.customer.email, plan: data.data.metadata?.plan });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // ── Static files + SPA catch-all ─────────────────────────────────────────────
 app.use(express.static(DIST));
 app.get(/(.*)/, (req, res) => {

@@ -715,6 +715,27 @@ function apiPlugin() {
           await pool.query("DELETE FROM campaign_templates WHERE id=$1 AND is_builtin=FALSE", [id]);
           res.end(JSON.stringify({ ok: true }));
 
+        } else if (url === "/api/paystack/initialize" && req.method === "POST") {
+          const { email, plan, amount_kobo, callback_url } = body;
+          if (!email || !amount_kobo) { res.statusCode = 400; res.end(JSON.stringify({ error: "email and amount_kobo required" })); return; }
+          const pRes = await fetch("https://api.paystack.co/transaction/initialize", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY || ""}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ email, amount: amount_kobo, currency: "NGN", callback_url: callback_url || "/payment-success", metadata: { plan } }),
+          });
+          const pData = await pRes.json();
+          if (!pData.status) { res.statusCode = 400; res.end(JSON.stringify({ error: pData.message })); return; }
+          res.end(JSON.stringify({ authorization_url: pData.data.authorization_url, reference: pData.data.reference }));
+
+        } else if (url.match(/^\/api\/paystack\/verify\/[^/]+$/) && req.method === "GET") {
+          const ref = url.split("/api/paystack/verify/")[1];
+          const pRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(ref)}`, {
+            headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY || ""}` },
+          });
+          const pData = await pRes.json();
+          if (!pData.status) { res.statusCode = 400; res.end(JSON.stringify({ error: pData.message })); return; }
+          res.end(JSON.stringify({ status: pData.data.status, amount: pData.data.amount, email: pData.data.customer.email, plan: pData.data.metadata?.plan }));
+
         } else {
           res.statusCode = 404;
           res.end(JSON.stringify({ error: "Not found" }));
