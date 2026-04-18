@@ -109,8 +109,17 @@ export default function Auth() {
       </Link>
 
       <Card className="w-full max-w-md shadow-2xl border-white/10 bg-white">
-        <CardHeader className="pb-2" />
-        <CardContent>
+        <CardHeader className="pb-0 pt-5 px-6">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+            data-testid="link-back-to-home"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+            Back to home
+          </Link>
+        </CardHeader>
+        <CardContent className="pt-3">
           <Tabs defaultValue="signin" className="w-full">
             <TabsList className="grid w-full grid-cols-2 mb-4">
               <TabsTrigger value="signin">Sign In</TabsTrigger>

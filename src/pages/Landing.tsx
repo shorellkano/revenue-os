@@ -77,54 +77,27 @@ const plans: Plan[] = [
   },
 ];
 
-function PlanButton({ plan }: { plan: Plan }) {
-  const [loading, setLoading] = useState(false);
-
-  async function handlePay() {
-    if (!plan.amountKobo) {
-      window.location.href = "/auth";
-      return;
-    }
-    const email = window.prompt("Enter your email to continue:");
-    if (!email || !email.includes("@")) return;
-    setLoading(true);
-    try {
-      const res = await fetch("/api/paystack/initialize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email,
-          plan: plan.name,
-          amount_kobo: plan.amountKobo,
-          callback_url: `${window.location.origin}/payment-success`,
-        }),
-      });
-      const data = await res.json();
-      if (data.authorization_url) {
-        window.location.href = data.authorization_url;
-      } else {
-        alert(data.error || "Something went wrong. Please try again.");
-      }
-    } catch {
-      alert("Payment could not be initiated. Please try again.");
-    } finally {
-      setLoading(false);
-    }
+function PlanButton({ plan, onPaidClick }: { plan: Plan; onPaidClick: (p: Plan) => void }) {
+  if (!plan.amountKobo) {
+    return (
+      <Link
+        to="/auth"
+        className="inline-flex items-center justify-center font-semibold py-3 rounded-lg transition-colors text-sm w-full"
+        style={{ border: "1px solid rgba(255,255,255,0.2)", color: "rgba(255,255,255,0.8)", background: "transparent" }}
+        data-testid={`button-pay-${plan.name.toLowerCase()}`}
+      >
+        {plan.cta}
+      </Link>
+    );
   }
-
   return (
     <button
-      onClick={handlePay}
-      disabled={loading}
-      className="inline-flex items-center justify-center gap-2 font-semibold py-3 rounded-lg transition-colors text-sm w-full"
-      style={
-        plan.highlight
-          ? { background: "#3ab4d4", color: "#fff" }
-          : { border: "1px solid rgba(255,255,255,0.2)", color: "rgba(255,255,255,0.8)", background: "transparent" }
-      }
+      onClick={() => onPaidClick(plan)}
+      className="inline-flex items-center justify-center font-semibold py-3 rounded-lg transition-colors text-sm w-full"
+      style={{ background: "#3ab4d4", color: "#fff" }}
       data-testid={`button-pay-${plan.name.toLowerCase()}`}
     >
-      {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : plan.cta}
+      {plan.cta}
     </button>
   );
 }
@@ -133,6 +106,39 @@ export default function Landing() {
   const { user, loading } = useAuth();
   const [phraseIndex, setPhraseIndex] = useState(0);
   const [visible, setVisible] = useState(true);
+  const [payingPlan, setPayingPlan] = useState<Plan | null>(null);
+  const [payEmail, setPayEmail] = useState("");
+  const [payLoading, setPayLoading] = useState(false);
+  const [payError, setPayError] = useState("");
+
+  async function handlePaySubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!payingPlan) return;
+    setPayError("");
+    setPayLoading(true);
+    try {
+      const res = await fetch("/api/paystack/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: payEmail,
+          plan: payingPlan.name,
+          amount_kobo: payingPlan.amountKobo,
+          callback_url: `${window.location.origin}/payment-success`,
+        }),
+      });
+      const data = await res.json();
+      if (data.authorization_url) {
+        window.location.href = data.authorization_url;
+      } else {
+        setPayError(data.error || "Could not initiate payment. Please try again.");
+      }
+    } catch {
+      setPayError("Network error. Please check your connection and try again.");
+    } finally {
+      setPayLoading(false);
+    }
+  }
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -445,7 +451,7 @@ export default function Landing() {
                   </li>
                 ))}
               </ul>
-              <PlanButton plan={plan} />
+              <PlanButton plan={plan} onPaidClick={setPayingPlan} />
             </div>
           ))}
         </div>
@@ -579,6 +585,80 @@ export default function Landing() {
           2026 OpsHelm OS
         </div>
       </footer>
+
+
+      {/* Payment email modal */}
+      {payingPlan && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center px-4"
+          style={{ background: "rgba(0,0,0,0.75)", backdropFilter: "blur(4px)" }}
+          onClick={(e) => { if (e.target === e.currentTarget) { setPayingPlan(null); setPayEmail(""); setPayError(""); } }}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl p-8"
+            style={{ background: "#0d1520", border: "1px solid rgba(255,255,255,0.12)" }}
+          >
+            <div className="mb-6">
+              <p className="text-xs font-semibold uppercase tracking-widest mb-1" style={{ color: "#3ab4d4" }}>
+                {payingPlan.name} Plan
+              </p>
+              <p className="text-2xl font-black text-white">
+                {payingPlan.price}<span className="text-base font-normal" style={{ color: "rgba(255,255,255,0.4)" }}>{payingPlan.sub}</span>
+              </p>
+            </div>
+
+            <form onSubmit={handlePaySubmit} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-white mb-2">
+                  Your email address
+                </label>
+                <input
+                  type="email"
+                  required
+                  autoFocus
+                  placeholder="you@example.com"
+                  value={payEmail}
+                  onChange={(e) => setPayEmail(e.target.value)}
+                  className="w-full rounded-lg px-4 py-3 text-sm outline-none"
+                  style={{
+                    background: "rgba(255,255,255,0.07)",
+                    border: "1px solid rgba(255,255,255,0.15)",
+                    color: "#fff",
+                  }}
+                  data-testid="input-pay-email"
+                />
+                {payError && (
+                  <p className="mt-2 text-xs" style={{ color: "#f87171" }}>{payError}</p>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={payLoading || !payEmail}
+                className="w-full py-3 rounded-lg font-semibold text-sm flex items-center justify-center gap-2"
+                style={{ background: "#3ab4d4", color: "#fff", opacity: (payLoading || !payEmail) ? 0.6 : 1 }}
+                data-testid="button-proceed-to-payment"
+              >
+                {payLoading ? (
+                  <><Loader2 className="w-4 h-4 animate-spin" /> Processing...</>
+                ) : (
+                  <>Proceed to Payment <ArrowRight className="w-4 h-4" /></>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => { setPayingPlan(null); setPayEmail(""); setPayError(""); }}
+                className="w-full py-2 text-sm"
+                style={{ color: "rgba(255,255,255,0.4)" }}
+                data-testid="button-cancel-payment"
+              >
+                Cancel
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
     </div>
   );
