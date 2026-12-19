@@ -1077,8 +1077,11 @@ const PAYSTACK_SECRET = process.env.PAYSTACK_SECRET_KEY || "";
 // Initialize a Paystack transaction (returns authorization_url)
 app.post("/api/paystack/initialize", async (req, res) => {
   try {
-    const { email, plan, amount_kobo, callback_url } = req.body;
-    if (!email || !amount_kobo) return res.status(400).json({ error: "email and amount_kobo required" });
+    const { email, plan } = req.body || {};
+    const prices = { Growth: 1500000, Scale: 3500000 };
+    const amount_kobo = prices[plan];
+    if (!email || !amount_kobo) return res.status(400).json({ error: "Valid email and paid plan required" });
+    if (!PAYSTACK_SECRET) return res.status(503).json({ error: "Payment service not configured" });
 
     const response = await fetch("https://api.paystack.co/transaction/initialize", {
       method: "POST",
@@ -1090,7 +1093,7 @@ app.post("/api/paystack/initialize", async (req, res) => {
         email,
         amount: amount_kobo,
         currency: "NGN",
-        callback_url: callback_url || `${req.headers.origin || ""}/payment-success`,
+        callback_url: `${process.env.PUBLIC_APP_URL || "https://" + req.get("host")}/payment-success`,
         metadata: { plan, custom_fields: [{ display_name: "Plan", variable_name: "plan", value: plan }] },
       }),
     });
