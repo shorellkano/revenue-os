@@ -716,12 +716,14 @@ function apiPlugin() {
           res.end(JSON.stringify({ ok: true }));
 
         } else if (url === "/api/paystack/initialize" && req.method === "POST") {
-          const { email, plan, amount_kobo, callback_url } = body;
-          if (!email || !amount_kobo) { res.statusCode = 400; res.end(JSON.stringify({ error: "email and amount_kobo required" })); return; }
+          const { email, plan } = body || {};
+          const amount_kobo = ({ Growth: 1500000, Scale: 3500000 } as Record<string, number>)[plan];
+          if (!email || !amount_kobo) { res.statusCode = 400; res.end(JSON.stringify({ error: "Valid email and paid plan required" })); return; }
+          if (!process.env.PAYSTACK_SECRET_KEY) { res.statusCode = 503; res.end(JSON.stringify({ error: "Payment service not configured" })); return; }
           const pRes = await fetch("https://api.paystack.co/transaction/initialize", {
             method: "POST",
             headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY || ""}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ email, amount: amount_kobo, currency: "NGN", callback_url: callback_url || "/payment-success", metadata: { plan } }),
+            body: JSON.stringify({ email, amount: amount_kobo, currency: "NGN", callback_url: `${process.env.PUBLIC_APP_URL || "http://localhost:5000"}/payment-success`, metadata: { plan } }),
           });
           const pData = await pRes.json();
           if (!pData.status) { res.statusCode = 400; res.end(JSON.stringify({ error: pData.message })); return; }
