@@ -9,7 +9,7 @@ export default function PaymentSuccess() {
   const [plan, setPlan] = useState("");
 
   useEffect(() => {
-    if (!reference) { setStatus("success"); return; }
+    if (!reference) { setStatus("failed"); return; }
     fetch(`/api/paystack/verify/${reference}`)
       .then((r) => r.json())
       .then((d) => {
@@ -38,7 +38,7 @@ export default function PaymentSuccess() {
             <CheckCircle className="w-10 h-10" style={{ color: "#3ab4d4" }} />
           </div>
           <h1 className="text-3xl font-bold mb-3">Payment confirmed.</h1>
-          {plan && <p className="text-base mb-2" style={{ color: "rgba(255,255,255,0.6)" }}>{plan} plan activated.</p>}
+          {plan && <p className="text-base mb-2" style={{ color: "rgba(255,255,255,0.6)" }}>{plan} payment verified.</p>}
           <p className="text-sm mb-10" style={{ color: "rgba(255,255,255,0.4)" }}>
             Your account is ready. Sign in to start growing.
           </p>
