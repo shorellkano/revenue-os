@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import fs from "fs";
@@ -747,7 +747,10 @@ function apiPlugin() {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  // Server-side only: do not add DATABASE_URL to Vite define or VITE_ variables.
+  process.env.DATABASE_URL ||= loadEnv(mode, process.cwd(), "").DATABASE_URL;
+  return {
   server: {
     host: "0.0.0.0",
     port: 5000,
@@ -770,4 +773,5 @@ export default defineConfig({
       "@tanstack/query-core",
     ],
   },
+  };
 });
