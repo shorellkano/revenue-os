@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import fs from "fs";
@@ -683,8 +683,7 @@ function apiPlugin() {
           res.end(JSON.stringify({ ok: true }));
 
         } else if (url === "/api/campaign-templates" && req.method === "GET") {
-          const workspace_id = params.get("workspace_id");
-          const pool = await getPoolInited();
+const workspace_id = qs.get("workspace_id");          const pool = await getPoolInited();
           const { rows } = await pool.query(
             "SELECT * FROM campaign_templates WHERE workspace_id=$1 OR workspace_id IS NULL ORDER BY is_builtin DESC, times_used DESC, created_at ASC",
             [workspace_id || ""]
@@ -723,17 +722,27 @@ function apiPlugin() {
             headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY || ""}`, "Content-Type": "application/json" },
             body: JSON.stringify({ email, amount: amount_kobo, currency: "NGN", callback_url: callback_url || "/payment-success", metadata: { plan } }),
           });
-          const pData = await pRes.json();
-          if (!pData.status) { res.statusCode = 400; res.end(JSON.stringify({ error: pData.message })); return; }
-          res.end(JSON.stringify({ authorization_url: pData.data.authorization_url, reference: pData.data.reference }));
+const pData = (await pRes.json()) as {
+  status: boolean;
+  message?: string;
+  data?: Record<string, any>;
+};          if (!pData.status) { res.statusCode = 400; res.end(JSON.stringify({ error: pData.message })); return; }
+
+res.end(JSON.stringify({
+  authorization_url: pData.data!.authorization_url,
+  reference: pData.data!.reference,
+}));
 
         } else if (url.match(/^\/api\/paystack\/verify\/[^/]+$/) && req.method === "GET") {
           const ref = url.split("/api/paystack/verify/")[1];
           const pRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(ref)}`, {
             headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY || ""}` },
           });
-          const pData = await pRes.json();
-          if (!pData.status) { res.statusCode = 400; res.end(JSON.stringify({ error: pData.message })); return; }
+const pData = (await pRes.json()) as {
+  status: boolean;
+  message?: string;
+  data?: Record<string, any>;
+};          if (!pRes.ok || !pData.status || !pData.data) { res.statusCode = 400; res.end(JSON.stringify({ error: pData.message })); return; }
           res.end(JSON.stringify({ status: pData.data.status, amount: pData.data.amount, email: pData.data.customer.email, plan: pData.data.metadata?.plan }));
 
         } else {
@@ -745,8 +754,10 @@ function apiPlugin() {
   };
 }
 
-export default defineConfig({
-  server: {
+export default defineConfig(({ mode }) => {
+  process.env.DATABASE_URL ||= loadEnv(mode, process.cwd(), "").DATABASE_URL;
+
+  return {  server: {
     host: "0.0.0.0",
     port: 5000,
     allowedHosts: true,
@@ -766,6 +777,8 @@ export default defineConfig({
       "react/jsx-dev-runtime",
       "@tanstack/react-query",
       "@tanstack/query-core",
+
     ],
   },
+  };
 });
